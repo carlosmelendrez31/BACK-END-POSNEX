@@ -2,7 +2,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Posnex.BLL.Businesses;
+using Posnex.BLL.Catalog;
 using Posnex.DAL.Businesses;
+using Posnex.DAL.Catalog;
 using Posnex.DAL.Persistence;
 
 namespace Posnex.DAL;
@@ -18,6 +20,9 @@ public static class DependencyInjection
 
         services.AddDbContext<PosnexDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IBusinessRepository, BusinessRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         return services;
     }
 }
