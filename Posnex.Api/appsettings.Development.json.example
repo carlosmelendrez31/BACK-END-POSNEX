@@ -1,11 +1,11 @@
 {
-  "ConnectionStrings": {
-    "Posnex": "Host=127.0.0.1;Port=5432;Database=posnex;Username=postgres;Password=TU_PASSWORD_DE_POSTGRES"
-  },
-  "Cors": {
-    "AllowedOrigins": [
-      "http://localhost:4200",
-      "http://127.0.0.1:4200"
-    ]
-  }
+    "ConnectionStrings": {
+        "Posnex": "Host=ep-raspy-tree-bd9imq9j-pooler.c-8.us-east-2.aws.neon.tech;Port=5432;Database=posnex;Username=neondb_owner;Password=npg_oEhVy5Z3spOr"
+    },
+    "Cors": {
+        "AllowedOrigins": [
+            "http://localhost:4200",
+            "http://127.0.0.1:4200"
+        ]
+    }
 }

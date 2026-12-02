@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using Posnex.Api.Infrastructure;
 using Posnex.BLL;
+using Posnex.BLL.UberDirect;
 using Posnex.DAL;
 using Posnex.DAL.Persistence;
 
@@ -41,6 +42,11 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddBusinessLogic();
 builder.Services.AddDataAccess(builder.Configuration);
+builder.Services.Configure<UberDirectOptions>(builder.Configuration.GetSection("UberDirect"));
+builder.Services.AddHttpClient("UberDirectApi", client =>
+    client.BaseAddress = new Uri("https://api.uber.com/"));
+builder.Services.AddHttpClient("UberDirectAuth");
+builder.Services.AddSingleton<IUberDirectProvider, UberDirectProvider>();
 
 builder.Services
     .AddIdentityApiEndpoints<IdentityUser<Guid>>(options =>

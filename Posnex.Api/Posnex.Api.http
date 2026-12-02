@@ -57,3 +57,79 @@ Content-Type: application/json
 DELETE {{Posnex.Api_HostAddress}}/api/v1/businesses/{{businessId}}
 Authorization: Bearer {{token}}
 ###
+
+### Cotizar entrega Uber Direct para un pedido delivery
+POST {{Posnex.Api_HostAddress}}/api/v1/businesses/{{businessId}}/orders/{{orderId}}/delivery-quotes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "pickupAddress": {
+    "street": "20 W 34th St",
+    "street2": "Floor 2",
+    "city": "New York",
+    "state": "NY",
+    "zipCode": "10001",
+    "country": "US",
+    "latitude": 40.74868,
+    "longitude": -73.98561
+  }
+}
+
+### Crear entrega Uber Direct; quoteId es el id local devuelto por la cotización
+POST {{Posnex.Api_HostAddress}}/api/v1/businesses/{{businessId}}/orders/{{orderId}}/deliveries
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "quoteId": "{{quoteId}}",
+  "pickupName": "Casa Olivo",
+  "pickupPhoneNumber": "+12125550123",
+  "pickupAddress": {
+    "street": "20 W 34th St",
+    "street2": "Floor 2",
+    "city": "New York",
+    "state": "NY",
+    "zipCode": "10001",
+    "country": "US",
+    "latitude": 40.74868,
+    "longitude": -73.98561
+  },
+  "manifestItems": [
+    {
+      "name": "Pedido",
+      "quantity": 1,
+      "weight": 30,
+      "dimensions": {
+        "length": 20,
+        "height": 10,
+        "depth": 15
+      }
+    }
+  ]
+}
+
+### Consultar rastreo de una entrega
+GET {{Posnex.Api_HostAddress}}/api/v1/businesses/{{businessId}}/orders/{{orderId}}/deliveries
+Authorization: Bearer {{token}}
+
+### Webhook Uber Direct (x-uber-signature debe ser el HMAC-SHA256 del cuerpo)
+POST {{Posnex.Api_HostAddress}}/api/v1/webhooks/uber-direct
+x-uber-signature: {{uberWebhookSignature}}
+Content-Type: application/json
+
+{
+  "id": "evt_test",
+  "kind": "event.delivery_status",
+  "created": "2026-12-01T18:00:00Z",
+  "delivery_id": "del_test",
+  "data": {
+    "id": "del_test",
+    "status": "pickup",
+    "updated": "2026-12-01T18:00:00Z",
+    "tracking_url": "https://www.ubereats.com/",
+    "courier": {
+      "name": "Test Courier"
+    }
+  }
+}

@@ -2,8 +2,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Posnex.BLL.Businesses;
+using Posnex.BLL.Catalog;
+using Posnex.BLL.Sync;
+using Posnex.BLL.UberDirect;
 using Posnex.DAL.Businesses;
+using Posnex.DAL.Catalog;
 using Posnex.DAL.Persistence;
+using Posnex.DAL.Sync;
+using Posnex.DAL.UberDirect;
 
 namespace Posnex.DAL;
 
@@ -18,6 +24,9 @@ public static class DependencyInjection
 
         services.AddDbContext<PosnexDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IBusinessRepository, BusinessRepository>();
+        services.AddScoped<ICatalogRepository, CatalogRepository>();
+        services.AddScoped<ISyncRepository, SyncRepository>();
+        services.AddScoped<IUberDirectRepository, UberDirectRepository>();
         return services;
     }
 }

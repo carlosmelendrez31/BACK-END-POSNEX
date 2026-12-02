@@ -10,6 +10,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
 {
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<BusinessMembership> BusinessMemberships => Set<BusinessMembership>();
+    public DbSet<Product> Products => Set<Product>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -51,6 +52,30 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
                 .HasForeignKey(membership => membership.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
             entity.HasIndex(membership => new { membership.UserId, membership.IsActive });
+        });
+
+        builder.Entity<Product>(entity =>
+        {
+            entity.ToTable("products", table =>
+                table.HasCheckConstraint("products_price_check", "price >= 0"));
+            entity.HasKey(product => product.Id);
+            entity.Property(product => product.Id).HasColumnName("id");
+            entity.Property(product => product.BusinessId).HasColumnName("business_id").IsRequired();
+            entity.Property(product => product.Name).HasColumnName("name").HasMaxLength(160).IsRequired();
+            entity.Property(product => product.Sku).HasColumnName("sku").HasMaxLength(64);
+            entity.Property(product => product.Price).HasColumnName("price").HasPrecision(12, 2).IsRequired();
+            entity.Property(product => product.TrackStock).HasColumnName("track_stock").IsRequired();
+            entity.Property(product => product.Stock).HasColumnName("stock").IsRequired();
+            entity.Property(product => product.IsActive).HasColumnName("is_active").IsRequired();
+            entity.Property(product => product.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(product => product.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(product => product.BusinessId)
+                .HasConstraintName("products_business_id_fkey")
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(product => new { product.BusinessId, product.UpdatedAt })
+                .HasDatabaseName("ix_products_business_updated");
         });
     }
 }
