@@ -10,7 +10,9 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
 {
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<BusinessMembership> BusinessMemberships => Set<BusinessMembership>();
+    public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -54,28 +56,76 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasIndex(membership => new { membership.UserId, membership.IsActive });
         });
 
+        builder.Entity<Category>(entity =>
+        {
+            entity.ToTable("categories");
+            entity.HasKey(category => category.Id);
+            entity.Property(category => category.Id).HasColumnName("id");
+            entity.Property(category => category.BusinessId).HasColumnName("business_id").IsRequired();
+            entity.Property(category => category.Name).HasColumnName("name").HasMaxLength(80).IsRequired();
+            entity.Property(category => category.Description).HasColumnName("description").HasMaxLength(500);
+            entity.Property(category => category.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(category => category.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.Property(category => category.IsDeleted).HasColumnName("is_deleted").IsRequired();
+            entity.HasQueryFilter(category => !category.IsDeleted);
+            entity.HasOne<Business>().WithMany().HasForeignKey(category => category.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(category => new { category.BusinessId, category.Name })
+                .IsUnique().HasFilter("is_deleted = FALSE");
+        });
+
         builder.Entity<Product>(entity =>
         {
-            entity.ToTable("products", table =>
-                table.HasCheckConstraint("products_price_check", "price >= 0"));
+            entity.ToTable("products");
             entity.HasKey(product => product.Id);
             entity.Property(product => product.Id).HasColumnName("id");
             entity.Property(product => product.BusinessId).HasColumnName("business_id").IsRequired();
+            entity.Property(product => product.CategoryId).HasColumnName("category_id").IsRequired();
             entity.Property(product => product.Name).HasColumnName("name").HasMaxLength(160).IsRequired();
-            entity.Property(product => product.Sku).HasColumnName("sku").HasMaxLength(64);
+            entity.Property(product => product.Brand).HasColumnName("brand").HasMaxLength(120).IsRequired();
+            entity.Property(product => product.Sku).HasColumnName("sku").HasMaxLength(64).IsRequired();
+            entity.Property(product => product.Barcode).HasColumnName("barcode").HasMaxLength(64);
+            entity.Property(product => product.Cost).HasColumnName("cost").HasPrecision(12, 2).IsRequired();
             entity.Property(product => product.Price).HasColumnName("price").HasPrecision(12, 2).IsRequired();
-            entity.Property(product => product.TrackStock).HasColumnName("track_stock").IsRequired();
             entity.Property(product => product.Stock).HasColumnName("stock").IsRequired();
-            entity.Property(product => product.IsActive).HasColumnName("is_active").IsRequired();
+            entity.Property(product => product.MinimumStock).HasColumnName("minimum_stock").IsRequired();
+            entity.Property(product => product.ImageUrl).HasColumnName("image_url").HasMaxLength(2048);
             entity.Property(product => product.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(product => product.UpdatedAt).HasColumnName("updated_at").IsRequired();
-            entity.HasOne<Business>()
-                .WithMany()
-                .HasForeignKey(product => product.BusinessId)
-                .HasConstraintName("products_business_id_fkey")
-                .OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(product => new { product.BusinessId, product.UpdatedAt })
-                .HasDatabaseName("ix_products_business_updated");
+            entity.Property(product => product.IsDeleted).HasColumnName("is_deleted").IsRequired();
+            entity.HasQueryFilter(product => !product.IsDeleted);
+            entity.HasOne<Business>().WithMany().HasForeignKey(product => product.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne(product => product.Category).WithMany().HasForeignKey(product => product.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(product => new { product.BusinessId, product.Sku })
+                .IsUnique().HasFilter("is_deleted = FALSE");
+            entity.HasIndex(product => new { product.BusinessId, product.Barcode })
+                .IsUnique().HasFilter("barcode IS NOT NULL AND is_deleted = FALSE");
+            entity.HasIndex(product => new { product.BusinessId, product.CategoryId });
+        });
+
+        builder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("stock_movements");
+            entity.HasKey(movement => movement.Id);
+            entity.Property(movement => movement.Id).HasColumnName("id");
+            entity.Property(movement => movement.BusinessId).HasColumnName("business_id").IsRequired();
+            entity.Property(movement => movement.ProductId).HasColumnName("product_id").IsRequired();
+            entity.Property(movement => movement.UserId).HasColumnName("user_id").IsRequired();
+            entity.Property(movement => movement.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(movement => movement.QuantityDelta).HasColumnName("quantity_delta").IsRequired();
+            entity.Property(movement => movement.StockBefore).HasColumnName("stock_before").IsRequired();
+            entity.Property(movement => movement.StockAfter).HasColumnName("stock_after").IsRequired();
+            entity.Property(movement => movement.Note).HasColumnName("note").HasMaxLength(250);
+            entity.Property(movement => movement.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.HasOne<Business>().WithMany().HasForeignKey(movement => movement.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Product>().WithMany().HasForeignKey(movement => movement.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(movement => movement.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(movement => new { movement.BusinessId, movement.ProductId, movement.CreatedAt });
         });
     }
 }

@@ -24,6 +24,9 @@ public static class DependencyInjection
 
         services.AddDbContext<PosnexDbContext>(options => options.UseNpgsql(connectionString));
         services.AddScoped<IBusinessRepository, BusinessRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
         services.AddScoped<ICatalogRepository, CatalogRepository>();
         services.AddScoped<ISyncRepository, SyncRepository>();
         services.AddScoped<IUberDirectRepository, UberDirectRepository>();
