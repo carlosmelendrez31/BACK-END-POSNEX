@@ -24,18 +24,27 @@ public sealed class ProductService(
         Guid businessId, Guid userId, CreateProductCommand command, CancellationToken cancellationToken)
     {
         await EnsureOwnerAsync(businessId, userId, cancellationToken);
+        if (command.ClientRequestId is Guid clientRequestId)
+        {
+            var existing = await repository.GetByClientRequestIdAsync(businessId, clientRequestId, cancellationToken);
+            if (existing is not null) return existing;
+        }
         Validate(command.Product, command.InitialStock);
         if (!await repository.CategoryExistsAsync(businessId, command.Product.CategoryId, cancellationToken))
             throw new CatalogValidationException("Selecciona una categoría activa de este negocio.");
         var sku = command.Product.Sku.Trim();
         if (await repository.SkuExistsAsync(businessId, sku, null, cancellationToken))
             throw new CatalogValidationException("Ya existe un producto con ese SKU en este negocio.");
+        var barcode = Normalize(command.Product.Barcode);
+        if (barcode is not null && await repository.BarcodeExistsAsync(businessId, barcode, null, cancellationToken))
+            throw new CatalogValidationException("Ya existe un producto con ese código de barras en este negocio.");
 
         var now = DateTimeOffset.UtcNow;
         var product = new Product(Guid.NewGuid(), businessId, command.Product.CategoryId,
             command.Product.Name.Trim(), command.Product.Brand.Trim(), sku,
-            Normalize(command.Product.Barcode), command.Product.Cost, command.Product.Price,
-            command.InitialStock, command.Product.MinimumStock, Normalize(command.Product.ImageUrl), now);
+            barcode, command.Product.Cost, command.Product.Price,
+            command.InitialStock, command.Product.MinimumStock, Normalize(command.Product.ImageUrl), now,
+            command.ClientRequestId);
         await repository.AddAsync(product, cancellationToken);
         if (command.InitialStock > 0)
         {
@@ -58,8 +67,11 @@ public sealed class ProductService(
         var sku = command.Sku.Trim();
         if (await repository.SkuExistsAsync(businessId, sku, productId, cancellationToken))
             throw new CatalogValidationException("Ya existe un producto con ese SKU en este negocio.");
+        var barcode = Normalize(command.Barcode);
+        if (barcode is not null && await repository.BarcodeExistsAsync(businessId, barcode, productId, cancellationToken))
+            throw new CatalogValidationException("Ya existe un producto con ese código de barras en este negocio.");
         product.UpdateDetails(command.CategoryId, command.Name.Trim(), command.Brand.Trim(), sku,
-            Normalize(command.Barcode), command.Cost, command.Price, command.MinimumStock,
+            barcode, command.Cost, command.Price, command.MinimumStock,
             Normalize(command.ImageUrl), DateTimeOffset.UtcNow);
         await repository.SaveChangesAsync(cancellationToken);
         return await repository.GetAsync(businessId, product.Id, cancellationToken) ?? product;

@@ -13,7 +13,8 @@ public sealed class StockMovement
 
     public StockMovement(
         Guid id, Guid businessId, Guid productId, Guid userId, StockMovementType type,
-        int quantityDelta, int stockBefore, int stockAfter, string? note, DateTimeOffset createdAt)
+        int quantityDelta, int stockBefore, int stockAfter, string? note, DateTimeOffset createdAt,
+        Guid? clientRequestId = null)
     {
         Id = id;
         BusinessId = businessId;
@@ -25,6 +26,7 @@ public sealed class StockMovement
         StockAfter = stockAfter;
         Note = note;
         CreatedAt = createdAt;
+        ClientRequestId = clientRequestId;
     }
 
     public Guid Id { get; private set; }
@@ -37,4 +39,5 @@ public sealed class StockMovement
     public int StockAfter { get; private set; }
     public string? Note { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public Guid? ClientRequestId { get; private set; }
 }

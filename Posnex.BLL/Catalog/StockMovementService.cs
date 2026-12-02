@@ -19,6 +19,21 @@ public sealed class StockMovementService(
         Guid businessId, Guid productId, Guid userId, StockMovementCommand command, CancellationToken cancellationToken)
     {
         await EnsureOwnerAsync(businessId, userId, cancellationToken);
+        if (command.ClientRequestId is Guid clientRequestId)
+        {
+            var existing = await movementRepository.GetByClientRequestIdAsync(
+                businessId, clientRequestId, cancellationToken);
+            if (existing is not null)
+            {
+                if (existing.ProductId != productId)
+                    throw new CatalogValidationException("El identificador del movimiento ya se utilizó.");
+                var existingQuantity = Math.Abs(existing.QuantityDelta);
+                var note = string.IsNullOrWhiteSpace(command.Note) ? null : command.Note.Trim();
+                if (existing.Type != command.Type || existingQuantity != command.Quantity || existing.Note != note)
+                    throw new CatalogValidationException("El identificador del movimiento ya se utilizó con otros datos.");
+                return existing;
+            }
+        }
         var product = await productRepository.GetAsync(businessId, productId, cancellationToken)
             ?? throw new PosnexResourceNotFoundException("No se encontró el producto.");
         if (command.Type is not (StockMovementType.Entry or StockMovementType.Exit))
@@ -42,7 +57,8 @@ public sealed class StockMovementService(
 
         var movement = new StockMovement(Guid.NewGuid(), businessId, productId, userId,
             command.Type, delta, before, product.Stock,
-            string.IsNullOrWhiteSpace(command.Note) ? null : command.Note.Trim(), now);
+            string.IsNullOrWhiteSpace(command.Note) ? null : command.Note.Trim(), now,
+            command.ClientRequestId);
         await movementRepository.AddAsync(movement, cancellationToken);
         await movementRepository.SaveChangesAsync(cancellationToken);
         return movement;

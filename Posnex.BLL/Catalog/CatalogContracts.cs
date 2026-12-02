@@ -6,8 +6,9 @@ public sealed record CategoryCommand(string Name, string? Description);
 public sealed record ProductCommand(
     Guid CategoryId, string Name, string Brand, string Sku, string? Barcode,
     decimal Cost, decimal Price, int MinimumStock, string? ImageUrl);
-public sealed record CreateProductCommand(ProductCommand Product, int InitialStock);
-public sealed record StockMovementCommand(StockMovementType Type, int Quantity, string? Note);
+public sealed record CreateProductCommand(ProductCommand Product, int InitialStock, Guid? ClientRequestId = null);
+public sealed record StockMovementCommand(
+    StockMovementType Type, int Quantity, string? Note, Guid? ClientRequestId = null);
 
 public interface ICategoryRepository
 {
@@ -24,9 +25,11 @@ public interface IProductRepository
 {
     Task<bool> IsBusinessOwnerAsync(Guid businessId, Guid userId, CancellationToken cancellationToken);
     Task<bool> CategoryExistsAsync(Guid businessId, Guid categoryId, CancellationToken cancellationToken);
+    Task<Product?> GetByClientRequestIdAsync(Guid businessId, Guid clientRequestId, CancellationToken cancellationToken);
     Task<IReadOnlyList<Product>> ListAsync(Guid businessId, string? search, Guid? categoryId, CancellationToken cancellationToken);
     Task<Product?> GetAsync(Guid businessId, Guid productId, CancellationToken cancellationToken);
     Task<bool> SkuExistsAsync(Guid businessId, string sku, Guid? excludingId, CancellationToken cancellationToken);
+    Task<bool> BarcodeExistsAsync(Guid businessId, string barcode, Guid? excludingId, CancellationToken cancellationToken);
     Task AddAsync(Product product, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);
 }
@@ -34,6 +37,7 @@ public interface IProductRepository
 public interface IStockMovementRepository
 {
     Task<bool> IsBusinessOwnerAsync(Guid businessId, Guid userId, CancellationToken cancellationToken);
+    Task<StockMovement?> GetByClientRequestIdAsync(Guid businessId, Guid clientRequestId, CancellationToken cancellationToken);
     Task<IReadOnlyList<StockMovement>> ListAsync(Guid businessId, Guid productId, CancellationToken cancellationToken);
     Task AddAsync(StockMovement movement, CancellationToken cancellationToken);
     Task SaveChangesAsync(CancellationToken cancellationToken);

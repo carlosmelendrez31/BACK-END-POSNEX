@@ -16,6 +16,12 @@ public sealed class ProductRepository(PosnexDbContext dbContext) : IProductRepos
         dbContext.Categories.AnyAsync(category => category.BusinessId == businessId && category.Id == categoryId,
             cancellationToken);
 
+    public Task<Product?> GetByClientRequestIdAsync(
+        Guid businessId, Guid clientRequestId, CancellationToken cancellationToken) =>
+        dbContext.Products.IgnoreQueryFilters().Include(product => product.Category).FirstOrDefaultAsync(
+            product => product.BusinessId == businessId && product.ClientRequestId == clientRequestId,
+            cancellationToken);
+
     public async Task<IReadOnlyList<Product>> ListAsync(
         Guid businessId, string? search, Guid? categoryId, CancellationToken cancellationToken)
     {
@@ -41,6 +47,11 @@ public sealed class ProductRepository(PosnexDbContext dbContext) : IProductRepos
     public Task<bool> SkuExistsAsync(Guid businessId, string sku, Guid? excludingId, CancellationToken cancellationToken) =>
         dbContext.Products.AnyAsync(product => product.BusinessId == businessId && product.Id != excludingId
             && product.Sku.ToUpper() == sku.ToUpper(), cancellationToken);
+
+    public Task<bool> BarcodeExistsAsync(
+        Guid businessId, string barcode, Guid? excludingId, CancellationToken cancellationToken) =>
+        dbContext.Products.AnyAsync(product => product.BusinessId == businessId && product.Id != excludingId
+            && product.Barcode == barcode, cancellationToken);
 
     public Task AddAsync(Product product, CancellationToken cancellationToken) =>
         dbContext.Products.AddAsync(product, cancellationToken).AsTask();

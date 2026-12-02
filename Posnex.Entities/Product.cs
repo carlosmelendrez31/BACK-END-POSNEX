@@ -7,7 +7,7 @@ public sealed class Product
     public Product(
         Guid id, Guid businessId, Guid categoryId, string name, string brand, string sku,
         string? barcode, decimal cost, decimal price, int stock, int minimumStock,
-        string? imageUrl, DateTimeOffset now)
+        string? imageUrl, DateTimeOffset now, Guid? clientRequestId = null)
     {
         Id = id;
         BusinessId = businessId;
@@ -23,6 +23,7 @@ public sealed class Product
         ImageUrl = imageUrl;
         CreatedAt = now;
         UpdatedAt = now;
+        ClientRequestId = clientRequestId;
     }
 
     public Guid Id { get; private set; }
@@ -40,6 +41,7 @@ public sealed class Product
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public bool IsDeleted { get; private set; }
+    public Guid? ClientRequestId { get; private set; }
     public Category Category { get; private set; } = null!;
 
     public void UpdateDetails(

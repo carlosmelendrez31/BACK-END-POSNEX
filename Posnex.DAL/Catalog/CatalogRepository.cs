@@ -20,6 +20,7 @@ public sealed class CatalogRepository(PosnexDbContext dbContext) : ICatalogRepos
             // fn_catalog_changes valida que el usuario sea miembro activo del negocio.
             return await dbContext.Products
                 .FromSql($"select * from fn_catalog_changes({businessId}, {userId}, {sinceUtc}::timestamptz)")
+                .IgnoreQueryFilters()
                 .AsNoTracking()
                 .ToListAsync(cancellationToken);
         }

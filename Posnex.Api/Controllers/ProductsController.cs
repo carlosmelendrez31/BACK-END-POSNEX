@@ -40,7 +40,7 @@ public sealed class ProductsController(IProductService productService) : Control
         if (userId is null) return Unauthorized();
         var command = ToCommand(request);
         var product = await productService.CreateAsync(businessId, userId.Value,
-            new CreateProductCommand(command, request.InitialStock), cancellationToken);
+            new CreateProductCommand(command, request.InitialStock, request.ClientRequestId), cancellationToken);
         return CreatedAtAction(nameof(Get), new { businessId, productId = product.Id }, ProductResponse.From(product));
     }
 
@@ -101,7 +101,7 @@ public sealed class StockMovementsController(IStockMovementService movementServi
             || type is not (StockMovementType.Entry or StockMovementType.Exit))
             return BadRequest(new ProblemDetails { Title = "El tipo debe ser Entry o Exit." });
         var movement = await movementService.CreateAsync(businessId, productId, userId.Value,
-            new StockMovementCommand(type, request.Quantity, request.Note), cancellationToken);
+            new StockMovementCommand(type, request.Quantity, request.Note, request.ClientRequestId), cancellationToken);
         return CreatedAtAction(nameof(List), new { businessId, productId }, StockMovementResponse.From(movement));
     }
 

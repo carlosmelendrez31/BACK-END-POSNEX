@@ -32,6 +32,8 @@ public sealed class ProductRequest
 
     [Range(0, int.MaxValue)]
     public int InitialStock { get; init; }
+
+    public Guid? ClientRequestId { get; init; }
 }
 
 public sealed record ProductResponse(Guid Id, Guid BusinessId, Guid CategoryId, string CategoryName,
@@ -54,6 +56,8 @@ public sealed class StockMovementRequest
 
     [StringLength(250)]
     public string? Note { get; init; }
+
+    public Guid? ClientRequestId { get; init; }
 }
 
 public sealed record StockMovementResponse(Guid Id, Guid BusinessId, Guid ProductId, string Type,

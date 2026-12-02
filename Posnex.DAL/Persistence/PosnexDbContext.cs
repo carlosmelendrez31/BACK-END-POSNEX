@@ -93,6 +93,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(product => product.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(product => product.UpdatedAt).HasColumnName("updated_at").IsRequired();
             entity.Property(product => product.IsDeleted).HasColumnName("is_deleted").IsRequired();
+            entity.Property(product => product.ClientRequestId).HasColumnName("client_request_id");
             entity.HasQueryFilter(product => !product.IsDeleted);
             entity.HasOne<Business>().WithMany().HasForeignKey(product => product.BusinessId)
                 .OnDelete(DeleteBehavior.Restrict);
@@ -103,6 +104,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasIndex(product => new { product.BusinessId, product.Barcode })
                 .IsUnique().HasFilter("barcode IS NOT NULL AND is_deleted = FALSE");
             entity.HasIndex(product => new { product.BusinessId, product.CategoryId });
+            entity.HasIndex(product => new { product.BusinessId, product.ClientRequestId })
+                .IsUnique().HasFilter("client_request_id IS NOT NULL");
         });
 
         builder.Entity<StockMovement>(entity =>
@@ -119,6 +122,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(movement => movement.StockAfter).HasColumnName("stock_after").IsRequired();
             entity.Property(movement => movement.Note).HasColumnName("note").HasMaxLength(250);
             entity.Property(movement => movement.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(movement => movement.ClientRequestId).HasColumnName("client_request_id");
             entity.HasOne<Business>().WithMany().HasForeignKey(movement => movement.BusinessId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<Product>().WithMany().HasForeignKey(movement => movement.ProductId)
@@ -126,6 +130,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(movement => movement.UserId)
                 .OnDelete(DeleteBehavior.Restrict);
             entity.HasIndex(movement => new { movement.BusinessId, movement.ProductId, movement.CreatedAt });
+            entity.HasIndex(movement => new { movement.BusinessId, movement.ClientRequestId })
+                .IsUnique().HasFilter("client_request_id IS NOT NULL");
         });
     }
 }

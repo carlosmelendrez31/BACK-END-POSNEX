@@ -372,6 +372,10 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("category_id");
 
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_request_id");
+
                     b.Property<decimal>("Cost")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
@@ -429,6 +433,10 @@ namespace Posnex.DAL.Persistence.Migrations
 
                     b.HasIndex("BusinessId", "CategoryId");
 
+                    b.HasIndex("BusinessId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("client_request_id IS NOT NULL");
+
                     b.HasIndex("BusinessId", "Sku")
                         .IsUnique()
                         .HasFilter("is_deleted = FALSE");
@@ -446,6 +454,10 @@ namespace Posnex.DAL.Persistence.Migrations
                     b.Property<Guid>("BusinessId")
                         .HasColumnType("uuid")
                         .HasColumnName("business_id");
+
+                    b.Property<Guid?>("ClientRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_request_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -487,6 +499,10 @@ namespace Posnex.DAL.Persistence.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("BusinessId", "ClientRequestId")
+                        .IsUnique()
+                        .HasFilter("client_request_id IS NOT NULL");
 
                     b.HasIndex("BusinessId", "ProductId", "CreatedAt");
 
