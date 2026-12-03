@@ -1,3 +1,4 @@
+
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -8,8 +9,17 @@ namespace Posnex.DAL.Persistence;
 public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
     : IdentityDbContext<IdentityUser<Guid>, IdentityRole<Guid>, Guid>(options)
 {
+    public DbSet<RestaurantWaiter> RestaurantWaiters => Set<RestaurantWaiter>();
     public DbSet<Business> Businesses => Set<Business>();
     public DbSet<BusinessMembership> BusinessMemberships => Set<BusinessMembership>();
+
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Product> Products => Set<Product>();
+
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -18,39 +28,331 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
         builder.Entity<Business>(entity =>
         {
             entity.ToTable("businesses");
-            entity.HasKey(business => business.Id);
-            entity.Property(business => business.Id).HasColumnName("id");
-            entity.Property(business => business.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
-            entity.Property(business => business.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(32).IsRequired();
-            entity.Property(business => business.PrimaryColor).HasColumnName("primary_color").HasMaxLength(7).IsRequired();
-            entity.Property(business => business.SecondaryColor).HasColumnName("secondary_color").HasMaxLength(7).IsRequired();
-            entity.Property(business => business.LogoUrl).HasColumnName("logo_url").HasMaxLength(2048);
-            entity.Property(business => business.CreatedAt).HasColumnName("created_at").IsRequired();
-            entity.Property(business => business.UpdatedAt).HasColumnName("updated_at").IsRequired();
-            entity.Property(business => business.IsDeleted).HasColumnName("is_deleted").IsRequired();
-            entity.HasQueryFilter(business => !business.IsDeleted);
-            entity.HasIndex(business => business.Name);
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Type).HasColumnName("type").HasConversion<string>().HasMaxLength(32).IsRequired();
+            entity.Property(x => x.PrimaryColor).HasColumnName("primary_color").HasMaxLength(7).IsRequired();
+            entity.Property(x => x.SecondaryColor).HasColumnName("secondary_color").HasMaxLength(7).IsRequired();
+            entity.Property(x => x.LogoUrl).HasColumnName("logo_url").HasMaxLength(2048);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.Property(x => x.IsDeleted).HasColumnName("is_deleted").IsRequired();
+
+            entity.HasQueryFilter(x => !x.IsDeleted);
+            entity.HasIndex(x => x.Name);
         });
 
         builder.Entity<BusinessMembership>(entity =>
         {
             entity.ToTable("business_memberships");
-            entity.HasKey(membership => new { membership.BusinessId, membership.UserId });
-            entity.Property(membership => membership.BusinessId).HasColumnName("business_id");
-            entity.Property(membership => membership.UserId).HasColumnName("user_id");
-            entity.Property(membership => membership.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(32);
-            entity.Property(membership => membership.CreatedAt).HasColumnName("created_at").IsRequired();
-            entity.Property(membership => membership.IsActive).HasColumnName("is_active").IsRequired();
-            entity.HasQueryFilter(membership => !membership.Business.IsDeleted);
-            entity.HasOne(membership => membership.Business)
-                .WithMany(business => business.Memberships)
-                .HasForeignKey(membership => membership.BusinessId)
+            entity.HasKey(x => new { x.BusinessId, x.UserId });
+
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.Role).HasColumnName("role").HasConversion<string>().HasMaxLength(32);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(x => x.IsActive).HasColumnName("is_active").IsRequired();
+
+            entity.HasQueryFilter(x => !x.Business.IsDeleted);
+
+            entity.HasOne(x => x.Business)
+                .WithMany(x => x.Memberships)
+                .HasForeignKey(x => x.BusinessId)
                 .OnDelete(DeleteBehavior.Cascade);
+
             entity.HasOne<IdentityUser<Guid>>()
                 .WithMany()
-                .HasForeignKey(membership => membership.UserId)
+                .HasForeignKey(x => x.UserId)
                 .OnDelete(DeleteBehavior.Cascade);
-            entity.HasIndex(membership => new { membership.UserId, membership.IsActive });
+
+            entity.HasIndex(x => new { x.UserId, x.IsActive });
+        });
+
+        builder.Entity<Category>(entity =>
+        {
+            entity.ToTable("categories");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(80).IsRequired();
+            entity.Property(x => x.Description).HasColumnName("description").HasMaxLength(500);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.IsDeleted).HasColumnName("is_deleted");
+
+            entity.HasQueryFilter(x => !x.IsDeleted);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.BusinessId, x.Name })
+                .IsUnique()
+                .HasDatabaseName("IX_categories_business_id_name")
+                .HasFilter("is_deleted = false");
+        });
+
+        builder.Entity<Product>(entity =>
+        {
+            entity.ToTable("products");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Sku).HasColumnName("sku").HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Price).HasColumnName("price").HasPrecision(12, 2);
+            entity.Property(x => x.TrackStock).HasColumnName("track_stock");
+            entity.Property(x => x.Stock).HasColumnName("stock");
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+            entity.Property(x => x.CategoryId).HasColumnName("category_id");
+            entity.Property(x => x.Brand).HasColumnName("brand").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Barcode).HasColumnName("barcode").HasMaxLength(64);
+            entity.Property(x => x.Cost).HasColumnName("cost").HasPrecision(12, 2);
+            entity.Property(x => x.MinimumStock).HasColumnName("minimum_stock");
+            entity.Property(x => x.ImageUrl).HasColumnName("image_url").HasMaxLength(2048);
+            entity.Property(x => x.IsDeleted).HasColumnName("is_deleted");
+
+            entity.HasQueryFilter(x => !x.IsDeleted);
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Category>()
+                .WithMany()
+                .HasForeignKey(x => x.CategoryId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.BusinessId, x.CategoryId })
+                .HasDatabaseName("IX_products_business_id_category_id");
+
+            entity.HasIndex(x => new { x.BusinessId, x.Sku })
+                .IsUnique()
+                .HasDatabaseName("IX_products_business_id_sku")
+                .HasFilter("is_deleted = false");
+
+            entity.HasIndex(x => new { x.BusinessId, x.Barcode })
+                .IsUnique()
+                .HasDatabaseName("IX_products_business_id_barcode")
+                .HasFilter("barcode IS NOT NULL AND is_deleted = false");
+
+            entity.HasIndex(x => new { x.BusinessId, x.UpdatedAt })
+                .HasDatabaseName("ix_products_business_updated");
+        });
+
+        builder.Entity<RestaurantWaiter>(entity =>
+        {
+            entity.ToTable("restaurant_waiters");
+            entity.HasKey(x => x.Id).HasName("PK_restaurant_waiters");
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
+            entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(32);
+            entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(x => new { x.BusinessId, x.Name });
+            entity.HasIndex(x => new { x.BusinessId, x.IsActive });
+        });
+
+        builder.Entity<Order>(entity =>
+        {
+            entity.ToTable("orders");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.ClientRequestId).HasColumnName("client_request_id");
+            entity.Property(x => x.CreatedBy).HasColumnName("created_by");
+
+            entity.Property(x => x.Folio)
+                .HasColumnName("folio")
+                .HasMaxLength(40)
+                .IsRequired();
+
+            entity.Property(x => x.Kind)
+                .HasColumnName("kind")
+                .HasMaxLength(16)
+                .IsRequired();
+
+            entity.Property(x => x.Status)
+                .HasColumnName("status")
+                .HasMaxLength(24)
+                .IsRequired();
+
+            entity.Property(x => x.Subtotal)
+                .HasColumnName("subtotal")
+                .HasPrecision(12, 2);
+
+            entity.Property(x => x.Discount)
+                .HasColumnName("discount")
+                .HasPrecision(12, 2);
+
+            entity.Property(x => x.Total)
+                .HasColumnName("total")
+                .HasPrecision(12, 2);
+
+            entity.Property(x => x.CustomerName)
+                .HasColumnName("customer_name")
+                .HasMaxLength(120);
+
+            entity.Property(x => x.CustomerPhone)
+                .HasColumnName("customer_phone")
+                .HasMaxLength(32);
+
+            entity.Property(x => x.TableName)
+                .HasColumnName("table_name")
+                .HasMaxLength(40);
+
+            entity.Property(x => x.WaiterId)
+                .HasColumnName("waiter_id");
+
+            entity.Property(x => x.WaiterName)
+                .HasColumnName("waiter_name")
+                .HasMaxLength(120);
+
+            entity.Property(x => x.KitchenNote)
+                .HasColumnName("kitchen_note")
+                .HasMaxLength(500);
+
+            entity.Property(x => x.Origin)
+                .HasColumnName("origin")
+                .HasMaxLength(16)
+                .IsRequired();
+
+            entity.Property(x => x.HasConflict).HasColumnName("has_conflict");
+            entity.Property(x => x.CapturedAt).HasColumnName("captured_at");
+            entity.Property(x => x.SyncedAt).HasColumnName("synced_at");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<IdentityUser<Guid>>()
+                .WithMany()
+                .HasForeignKey(x => x.CreatedBy)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasOne<RestaurantWaiter>()
+                .WithMany()
+                .HasForeignKey(x => x.WaiterId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.BusinessId, x.ClientRequestId })
+                .IsUnique()
+                .HasDatabaseName("IX_orders_business_id_client_request_id");
+
+            entity.HasIndex(x => new { x.BusinessId, x.Folio })
+                .IsUnique()
+                .HasDatabaseName("IX_orders_business_id_folio");
+
+            entity.HasIndex(x => new { x.BusinessId, x.CreatedAt })
+                .HasDatabaseName("ix_orders_business_created")
+                .IsDescending(false, true);
+
+            entity.HasIndex(x => new { x.BusinessId, x.WaiterId })
+                .HasDatabaseName("IX_orders_business_id_waiter_id");
+
+            entity.HasMany(x => x.Items)
+                .WithOne()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(x => x.Payments)
+                .WithOne()
+                .HasForeignKey(x => x.OrderId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<OrderItem>(entity =>
+        {
+            entity.ToTable("order_items");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ProductId).HasColumnName("product_id");
+            entity.Property(x => x.ProductName).HasColumnName("product_name").HasMaxLength(160).IsRequired();
+            entity.Property(x => x.Quantity).HasColumnName("quantity");
+            entity.Property(x => x.UnitPrice).HasColumnName("unit_price").HasPrecision(12, 2);
+            entity.Property(x => x.LineTotal).HasColumnName("line_total").HasPrecision(12, 2);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            entity.HasIndex(x => x.OrderId)
+                .HasDatabaseName("ix_order_items_order");
+        });
+
+        builder.Entity<OrderPayment>(entity =>
+        {
+            entity.ToTable("order_payments");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.Method).HasColumnName("method").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2);
+            entity.Property(x => x.Reference).HasColumnName("reference");
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+
+            entity.HasIndex(x => x.OrderId);
+        });
+
+        builder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("stock_movements");
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.BusinessId).HasColumnName("business_id");
+            entity.Property(x => x.ProductId).HasColumnName("product_id");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.Type).HasColumnName("type").HasMaxLength(16).IsRequired();
+            entity.Property(x => x.QuantityDelta).HasColumnName("quantity_delta");
+            entity.Property(x => x.StockBefore).HasColumnName("stock_before");
+            entity.Property(x => x.StockAfter).HasColumnName("stock_after");
+            entity.Property(x => x.Note).HasColumnName("note").HasMaxLength(250);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at");
+
+            entity.HasOne<Business>()
+                .WithMany()
+                .HasForeignKey(x => x.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(x => x.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<IdentityUser<Guid>>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new { x.BusinessId, x.ProductId, x.CreatedAt });
+            entity.HasIndex(x => x.ProductId);
+            entity.HasIndex(x => x.UserId);
         });
     }
 }
