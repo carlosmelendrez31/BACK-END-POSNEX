@@ -155,7 +155,7 @@ Un pedido nuevo avisa a los dueños del negocio. Aceptarlo, cancelarlo o entrega
 
 | Variable | Para qué | Secreta |
 |---|---|---|
-| `Push__PublicWebUrl` | Dirección de la web, para armar el link | No |
+| `Push__PublicWebUrl` | Dirección `https` de la web, para armar el link | No |
 | `Push__FirebaseServiceAccountJson` | Avisos en la app Android | **Sí** |
 | `Push__WebPushPublicKey` | Avisos en navegadores | No |
 | `Push__WebPushPrivateKey` | Avisos en navegadores | **Sí** |

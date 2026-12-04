@@ -16,6 +16,8 @@ public sealed class PushOptions
 
     public bool FirebaseEnabled => !string.IsNullOrWhiteSpace(FirebaseServiceAccountJson);
 
+    /// <summary>El estándar Web Push exige identificar al servidor con una dirección https.</summary>
     public bool WebPushEnabled => !string.IsNullOrWhiteSpace(WebPushPublicKey)
-        && !string.IsNullOrWhiteSpace(WebPushPrivateKey) && !string.IsNullOrWhiteSpace(PublicWebUrl);
+        && !string.IsNullOrWhiteSpace(WebPushPrivateKey)
+        && PublicWebUrl?.StartsWith("https://", StringComparison.OrdinalIgnoreCase) == true;
 }
