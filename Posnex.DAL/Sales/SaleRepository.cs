@@ -56,7 +56,7 @@ public sealed class SaleRepository(PosnexDbContext dbContext) : ISaleRepository
 
             if (!isEcommerce)
                 throw new BusinessValidationException(
-                    "Este negocio no estÃ¡ habilitado para registrar ventas de comercio.");
+                    "Este negocio no está habilitado para registrar ventas de comercio.");
 
             // Evita registrar nuevamente una solicitud ya procesada.
             var existing = await GetByClientRequestAsync(
@@ -93,11 +93,11 @@ public sealed class SaleRepository(PosnexDbContext dbContext) : ISaleRepository
 
                 if (product is null)
                     throw new BusinessValidationException(
-                        "Uno de los productos no existe, estÃ¡ inactivo o no pertenece a este negocio.");
+                        "Uno de los productos no existe, está inactivo o no pertenece a este negocio.");
 
                 if (product.Price < 0)
                     throw new BusinessValidationException(
-                        $"El precio del producto {product.Name} no es vÃ¡lido.");
+                        $"El precio del producto {product.Name} no es válido.");
 
                 if (product.TrackStock && product.Stock < item.Quantity)
                     throw new BusinessValidationException(
@@ -237,7 +237,7 @@ public sealed class SaleRepository(PosnexDbContext dbContext) : ISaleRepository
 
         if (!isEcommerce)
             throw new BusinessValidationException(
-                "Este negocio no estÃ¡ habilitado para consultar ventas.");
+                "Este negocio no está habilitado para consultar ventas.");
 
         return await dbContext.Orders
             .AsNoTracking()

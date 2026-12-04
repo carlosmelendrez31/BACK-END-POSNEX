@@ -78,6 +78,13 @@ public sealed class Product
         return previous;
     }
 
+    /// <summary>Guarda el costo de la última compra.</summary>
+    public void UpdateCost(decimal cost, DateTimeOffset now)
+    {
+        Cost = cost;
+        UpdatedAt = now;
+    }
+
     public void DecreaseStock(int quantity, DateTimeOffset now)
     {
         if (quantity <= 0)

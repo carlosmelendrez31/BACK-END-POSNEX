@@ -107,3 +107,25 @@ node tests/operational-integration.mjs
 ```
 
 El script crea dos cuentas y cuatro negocios de prueba. Comprueba que ventas, catálogo, movimientos de inventario, menú, meseros, comandas y sincronización quedan asociados al negocio correspondiente. La prueba crea datos en la base configurada por la API.
+
+## Compras
+
+`/api/v1/businesses/{businessId}/purchases` registra la mercancía que llega de un proveedor. Solo el propietario del negocio tiene acceso.
+
+| Método y ruta | Uso |
+|---|---|
+| `GET /purchases` | Últimas 200 compras |
+| `GET /purchases/{id}` | Detalle |
+| `POST /purchases` | Registra la compra, suma existencias y actualiza el costo del producto |
+| `PUT /purchases/{id}` | Corrige el proveedor o la nota |
+| `POST /purchases/{id}/cancel` | Cancela la compra y resta las existencias que sumó |
+
+Una compra no se borra. Para corregir productos o cantidades se cancela y se registra otra. La cancelación se rechaza si las existencias ya se usaron y no restaura el costo anterior.
+
+`clientRequestId` evita duplicados: repetir la misma solicitud devuelve la compra original.
+
+Requiere la migración `AddPurchases`, que solo crea las tablas `purchases` y `purchase_items`. Prueba, con la misma configuración de la sección anterior:
+
+```powershell
+node tests/purchases-integration.mjs
+```

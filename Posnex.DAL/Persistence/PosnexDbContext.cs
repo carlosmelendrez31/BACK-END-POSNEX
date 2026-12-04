@@ -16,6 +16,9 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
 
+    public DbSet<Purchase> Purchases => Set<Purchase>();
+    public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
+
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
@@ -319,6 +322,51 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasIndex(movement => new { movement.BusinessId, movement.ProductId, movement.CreatedAt });
             entity.HasIndex(movement => new { movement.BusinessId, movement.ClientRequestId })
                 .IsUnique().HasFilter("client_request_id IS NOT NULL");
+        });
+
+        builder.Entity<Purchase>(entity =>
+        {
+            entity.ToTable("purchases");
+            entity.HasKey(purchase => purchase.Id);
+            entity.Property(purchase => purchase.Id).HasColumnName("id");
+            entity.Property(purchase => purchase.BusinessId).HasColumnName("business_id").IsRequired();
+            entity.Property(purchase => purchase.ClientRequestId).HasColumnName("client_request_id").IsRequired();
+            entity.Property(purchase => purchase.CreatedBy).HasColumnName("created_by").IsRequired();
+            entity.Property(purchase => purchase.Folio).HasColumnName("folio").HasMaxLength(40).IsRequired();
+            entity.Property(purchase => purchase.SupplierName).HasColumnName("supplier_name").HasMaxLength(120).IsRequired();
+            entity.Property(purchase => purchase.Note).HasColumnName("note").HasMaxLength(250);
+            entity.Property(purchase => purchase.Status).HasColumnName("status").HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(purchase => purchase.Total).HasColumnName("total").HasPrecision(12, 2).IsRequired();
+            entity.Property(purchase => purchase.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(purchase => purchase.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasOne<Business>().WithMany().HasForeignKey(purchase => purchase.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(purchase => purchase.CreatedBy)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasMany(purchase => purchase.Items).WithOne().HasForeignKey(item => item.PurchaseId)
+                .OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(purchase => new { purchase.BusinessId, purchase.ClientRequestId })
+                .IsUnique().HasDatabaseName("IX_purchases_business_id_client_request_id");
+            entity.HasIndex(purchase => new { purchase.BusinessId, purchase.Folio }).IsUnique();
+            entity.HasIndex(purchase => new { purchase.BusinessId, purchase.CreatedAt }).IsDescending(false, true);
+        });
+
+        builder.Entity<PurchaseItem>(entity =>
+        {
+            entity.ToTable("purchase_items");
+            entity.HasKey(item => item.Id);
+            // El identificador se genera en la entidad, no en la base.
+            entity.Property(item => item.Id).HasColumnName("id").ValueGeneratedNever();
+            entity.Property(item => item.PurchaseId).HasColumnName("purchase_id").IsRequired();
+            entity.Property(item => item.ProductId).HasColumnName("product_id").IsRequired();
+            entity.Property(item => item.ProductName).HasColumnName("product_name").HasMaxLength(160).IsRequired();
+            entity.Property(item => item.Quantity).HasColumnName("quantity").IsRequired();
+            entity.Property(item => item.UnitCost).HasColumnName("unit_cost").HasPrecision(12, 2).IsRequired();
+            entity.Property(item => item.LineTotal).HasColumnName("line_total").HasPrecision(12, 2).IsRequired();
+            entity.Property(item => item.StockApplied).HasColumnName("stock_applied").IsRequired();
+            entity.HasOne<Product>().WithMany().HasForeignKey(item => item.ProductId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(item => item.PurchaseId);
         });
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Posnex.BLL.Businesses;
 using Posnex.BLL.Catalog;
+using Posnex.BLL.Purchases;
 using Posnex.BLL.Sync;
 using Posnex.BLL.UberDirect;
 using Posnex.BLL.Sales;
@@ -21,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<IUberDirectService, UberDirectService>();
         services.AddScoped<ISaleService, SaleService>();
         services.AddScoped<IRestaurantService, RestaurantService>();
+        services.AddScoped<IPurchaseService, PurchaseService>();
         return services;
     }
 }
