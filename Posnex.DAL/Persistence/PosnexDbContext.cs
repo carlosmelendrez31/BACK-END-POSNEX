@@ -1,4 +1,5 @@
 
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
 
     public DbSet<Purchase> Purchases => Set<Purchase>();
     public DbSet<PurchaseItem> PurchaseItems => Set<PurchaseItem>();
@@ -44,6 +47,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
 
             entity.HasQueryFilter(x => !x.IsDeleted);
             entity.HasIndex(x => x.Name);
+            entity.Property(x => x.OrderLinkCode).HasColumnName("order_link_code").HasMaxLength(32);
+            entity.HasIndex(x => x.OrderLinkCode).IsUnique();
         });
 
         builder.Entity<BusinessMembership>(entity =>
@@ -154,6 +159,17 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
                 .HasColumnName("kitchen_note")
                 .HasMaxLength(500);
 
+            entity.Property(x => x.DropoffAddress)
+                .HasColumnName("dropoff_address")
+                .HasColumnType("jsonb")
+                .HasConversion(
+                    value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                    value => JsonSerializer.Deserialize<DeliveryAddress>(value, (JsonSerializerOptions?)null));
+
+            entity.Property(x => x.GuestToken).HasColumnName("guest_token");
+            entity.Property(x => x.AcceptedAt).HasColumnName("accepted_at");
+            entity.HasIndex(x => x.GuestToken).IsUnique();
+
             entity.Property(x => x.Origin)
                 .HasColumnName("origin")
                 .HasMaxLength(16)
@@ -240,6 +256,26 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.Reference).HasColumnName("reference");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
 
+            entity.HasIndex(x => x.OrderId);
+        });
+
+        builder.Entity<PushSubscription>(entity =>
+        {
+            entity.ToTable("push_subscriptions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).HasColumnName("id");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.Channel).HasColumnName("channel").HasConversion<string>().HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Endpoint).HasColumnName("endpoint").HasMaxLength(2048).IsRequired();
+            entity.Property(x => x.PublicKey).HasColumnName("public_key").HasMaxLength(256);
+            entity.Property(x => x.AuthSecret).HasColumnName("auth_secret").HasMaxLength(128);
+            entity.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
+            entity.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
+            entity.HasOne<IdentityUser<Guid>>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne<Order>().WithMany().HasForeignKey(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasIndex(x => x.Endpoint).IsUnique();
+            entity.HasIndex(x => x.UserId);
             entity.HasIndex(x => x.OrderId);
         });
 

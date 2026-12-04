@@ -9,7 +9,8 @@ public sealed class Order
     public Guid Id { get; private set; }
     public Guid BusinessId { get; private set; }
     public Guid ClientRequestId { get; private set; }
-    public Guid CreatedBy { get; private set; }
+    /// <summary>Usuario que lo capturó. Es nulo en los pedidos de clientes invitados.</summary>
+    public Guid? CreatedBy { get; private set; }
 
     public string Folio { get; private set; } = string.Empty;
 
@@ -27,6 +28,13 @@ public sealed class Order
     public Guid? WaiterId { get; private set; }
     public string? WaiterName { get; private set; }
     public string? KitchenNote { get; private set; }
+
+    /// <summary>Dirección de entrega. Solo la tienen los pedidos a domicilio.</summary>
+    public DeliveryAddress? DropoffAddress { get; private set; }
+
+    /// <summary>Llave con la que el invitado consulta su pedido sin tener cuenta.</summary>
+    public Guid? GuestToken { get; private set; }
+    public DateTimeOffset? AcceptedAt { get; private set; }
 
     public string Origin { get; private set; } = "offline";
     public bool HasConflict { get; private set; }
@@ -140,6 +148,46 @@ public sealed class Order
         CapturedAt = now;
         SyncedAt = now;
         CreatedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>Pedido a domicilio que captura un cliente sin cuenta. Espera a que el negocio lo acepte.</summary>
+    public static Order CreateGuest(
+        Guid businessId, Guid clientRequestId, string folio, string customerName, string customerPhone,
+        DeliveryAddress address, string? note, DateTimeOffset now) => new()
+    {
+        Id = Guid.NewGuid(),
+        BusinessId = businessId,
+        ClientRequestId = clientRequestId,
+        GuestToken = Guid.NewGuid(),
+        Folio = folio,
+        Kind = "delivery",
+        Status = "pending",
+        CustomerName = customerName,
+        CustomerPhone = customerPhone,
+        DropoffAddress = address,
+        KitchenNote = note,
+        Origin = "online",
+        CapturedAt = now,
+        SyncedAt = now,
+        CreatedAt = now,
+        UpdatedAt = now
+    };
+
+    public void AddGuestItem(Product product, int quantity)
+    {
+        var item = new OrderItem(Id, product.Id, product.Name, quantity, product.Price);
+        Items.Add(item);
+        Subtotal += item.LineTotal;
+        Total = Subtotal;
+    }
+
+    public void Accept(DateTimeOffset now)
+    {
+        if (GuestToken is null || Status != "pending")
+            throw new InvalidOperationException("Solo se puede aceptar un pedido pendiente.");
+        Status = "confirmed";
+        AcceptedAt = now;
         UpdatedAt = now;
     }
 

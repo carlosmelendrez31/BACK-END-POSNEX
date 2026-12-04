@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 using Posnex.Api.Infrastructure;
 using Posnex.BLL;
+using Posnex.BLL.Notifications;
 using Posnex.BLL.UberDirect;
 using Posnex.DAL;
 using Posnex.DAL.Persistence;
@@ -69,6 +71,19 @@ builder.Services.AddHttpClient("UberDirectApi", client =>
 builder.Services.AddHttpClient("UberDirectAuth");
 builder.Services.AddSingleton<IUberDirectProvider, UberDirectProvider>();
 
+builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
+// Sin redirecciones: los avisos solo salen hacia los servicios permitidos en PushSubscriptionService.
+builder.Services.AddSingleton(services => new PushSender(
+    new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(10) })
+    {
+        Timeout = TimeSpan.FromSeconds(10)
+    },
+    services.GetRequiredService<IOptions<PushOptions>>(),
+    services.GetRequiredService<ILogger<PushSender>>()));
+builder.Services.AddSingleton<PushNotificationWorker>();
+builder.Services.AddSingleton<INotificationPublisher>(services => services.GetRequiredService<PushNotificationWorker>());
+builder.Services.AddHostedService(services => services.GetRequiredService<PushNotificationWorker>());
+
 builder.Services
     .AddIdentityApiEndpoints<IdentityUser<Guid>>(options =>
     {
@@ -95,15 +110,20 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        factory: _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    AddPolicyPerAddress("auth", 10);
+    AddPolicyPerAddress("guest", 120);
+    AddPolicyPerAddress("guest-order", 6);
+
+    void AddPolicyPerAddress(string name, int requestsPerMinute) =>
+        options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = requestsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 var app = builder.Build();

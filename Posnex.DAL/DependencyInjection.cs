@@ -3,11 +3,15 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Posnex.BLL.Businesses;
 using Posnex.BLL.Catalog;
+using Posnex.BLL.CustomerOrders;
+using Posnex.BLL.Notifications;
 using Posnex.BLL.Purchases;
 using Posnex.BLL.Sync;
 using Posnex.BLL.UberDirect;
 using Posnex.DAL.Businesses;
 using Posnex.DAL.Catalog;
+using Posnex.DAL.CustomerOrders;
+using Posnex.DAL.Notifications;
 using Posnex.DAL.Persistence;
 using Posnex.DAL.Purchases;
 using Posnex.DAL.Sync;
@@ -39,6 +43,8 @@ public static class DependencyInjection
         services.AddScoped<ISaleRepository, SaleRepository>();
         services.AddScoped<IRestaurantRepository, RestaurantRepository>();
         services.AddScoped<IPurchaseRepository, PurchaseRepository>();
+        services.AddScoped<ICustomerOrderRepository, CustomerOrderRepository>();
+        services.AddScoped<IPushSubscriptionRepository, PushSubscriptionRepository>();
         return services;
     }
 }

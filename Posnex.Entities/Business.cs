@@ -30,6 +30,9 @@ public sealed class Business
     public string PrimaryColor { get; private set; } = "#304D3D";
     public string SecondaryColor { get; private set; } = "#E6C98B";
     public string? LogoUrl { get; private set; }
+
+    /// <summary>Código del link público para pedir. Sin código, el negocio no recibe pedidos de invitados.</summary>
+    public string? OrderLinkCode { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public bool IsDeleted { get; private set; }
@@ -46,6 +49,12 @@ public sealed class Business
         PrimaryColor = primaryColor;
         SecondaryColor = secondaryColor;
         LogoUrl = logoUrl;
+        UpdatedAt = now;
+    }
+
+    public void SetOrderLinkCode(string? code, DateTimeOffset now)
+    {
+        OrderLinkCode = code;
         UpdatedAt = now;
     }
 

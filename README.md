@@ -129,3 +129,39 @@ Requiere la migración `AddPurchases`, que solo crea las tablas `purchases` y `p
 ```powershell
 node tests/purchases-integration.mjs
 ```
+
+## Pedidos de clientes
+
+El dueño genera un link y el cliente pide sin cuenta. Requiere la migración `AddCustomerOrders`.
+
+| Método y ruta | Quién | Uso |
+|---|---|---|
+| `GET`, `POST`, `DELETE /businesses/{id}/order-link` | Dueño | Consulta, genera o apaga el link. Generar otro anula el anterior |
+| `GET /public/menus/{code}` | Invitado | Menú sin costos ni existencias exactas |
+| `POST /public/menus/{code}/orders` | Invitado | Crea el pedido con los precios del servidor |
+| `GET /public/orders/{token}` | Invitado | Estado del pedido; `token` solo lo tiene quien lo hizo |
+| `GET /businesses/{id}/customer-orders` | Dueño | Últimos 200 pedidos |
+| `POST /businesses/{id}/customer-orders/{orderId}/accept` | Dueño | Acepta y descuenta existencias |
+| `POST .../cancel` | Dueño | Rechaza, o cancela y devuelve existencias |
+| `POST .../complete` | Dueño | Marca entregado y registra el pago en efectivo |
+
+Las rutas van después de `/api/v1`. Cada IP puede crear 6 pedidos por minuto.
+
+`simulatedDelivery` es una **simulación**: se calcula con la hora en que se aceptó el pedido, no se guarda y nunca llama a Uber Direct.
+
+### Avisos push
+
+Un pedido nuevo avisa a los dueños del negocio. Aceptarlo, cancelarlo o entregarlo avisa al cliente. Los avisos no llevan nombre, teléfono ni dirección.
+
+| Variable | Para qué | Secreta |
+|---|---|---|
+| `Push__PublicWebUrl` | Dirección de la web, para armar el link | No |
+| `Push__FirebaseServiceAccountJson` | Avisos en la app Android | **Sí** |
+| `Push__WebPushPublicKey` | Avisos en navegadores | No |
+| `Push__WebPushPrivateKey` | Avisos en navegadores | **Sí** |
+
+Sin estas variables los pedidos funcionan igual, pero no se envían avisos. Prueba (tarda un minuto por el límite de pedidos):
+
+```powershell
+node tests/customer-orders-integration.mjs
+```
