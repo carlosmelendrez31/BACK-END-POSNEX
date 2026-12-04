@@ -94,7 +94,8 @@ public sealed class PushSender(
             {
                 Priority = Priority.High,
                 TimeToLive = TimeSpan.FromSeconds(TimeToLiveSeconds),
-                Notification = new AndroidNotification { ChannelId = AndroidChannel }
+                // Sin la hora, la librería manda el año 1 y Android muestra el aviso como muy antiguo.
+                Notification = new AndroidNotification { ChannelId = AndroidChannel, EventTimestamp = DateTime.UtcNow }
             }
         }, cancellationToken);
         return PushResult.Sent;
