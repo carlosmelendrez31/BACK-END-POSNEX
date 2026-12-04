@@ -5,3 +5,4 @@ Posnex.Api/appsettings.Development.json
 Posnex.Api/.data-protection-keys/
 *.user
 *.suo
+.vs/

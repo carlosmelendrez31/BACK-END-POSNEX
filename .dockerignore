@@ -1,0 +1,10 @@
+.git
+.vs
+**/bin
+**/obj
+**/.data-protection-keys
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/launchSettings.local.json
+tests
+estructura_proyecto.txt

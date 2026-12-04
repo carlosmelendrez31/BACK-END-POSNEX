@@ -54,6 +54,32 @@ La autenticación de ASP.NET Core Identity está bajo `/api/v1/auth` (`/register
 | GET | `/api/v1/businesses/{id}` | Obtiene un negocio propio |
 | PUT | `/api/v1/businesses/{id}` | Actualiza nombre, colores y logo |
 | DELETE | `/api/v1/businesses/{id}` | Lo marca eliminado, sin borrar físicamente |
+| GET | `/api/v1/businesses/{businessId}/catalog?since={cursor}` | Catálogo completo o cambios para caché offline |
+| POST | `/api/v1/businesses/{businessId}/sync/orders` | Sincroniza pedidos offline por lotes e idempotencia |
+| POST | `/api/v1/businesses/{businessId}/orders/{orderId}/delivery-quotes` | Cotiza una entrega Uber Direct |
+| POST | `/api/v1/businesses/{businessId}/orders/{orderId}/deliveries` | Solicita una entrega con una cotización vigente |
+| GET | `/api/v1/businesses/{businessId}/orders/{orderId}/deliveries` | Consulta estado, repartidor y enlace de rastreo |
+| POST | `/api/v1/webhooks/uber-direct` | Recibe webhooks de entrega firmados por Uber |
+
+La migración `OfflineDeliveryAndSync` ejecuta el SQL de catálogo, sincronización y Uber Direct bajo
+`Posnex.DAL/Persistence/Migrations/Scripts/OfflineDeliveryAndSync.sql`. Para una base existente, aplica
+las migraciones después de revisar el destino:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+dotnet tool run dotnet-ef database update --project Posnex.DAL --startup-project Posnex.Api
+```
+
+Configura las credenciales de Uber Direct exclusivamente en secretos del backend o variables de entorno:
+`UberDirect__ClientId`, `UberDirect__ClientSecret`, `UberDirect__CustomerId` y
+`UberDirect__WebhookSigningKey`. Registra `POST /api/v1/webhooks/uber-direct` como webhook HTTPS en
+Uber Direct. La app móvil/web nunca debe recibir el client secret ni la llave de firma.
+
+El webhook acepta `event.delivery_status` y `event.courier_update`, verifica el HMAC-SHA256 del cuerpo
+con `x-uber-signature` (también admite `x-postmates-signature`) y deduplica por id de evento.
+Los estados de Uber `pending`, `pickup`, `pickup_complete`, `dropoff`, `delivered`, `canceled` y
+`returned` se guardan como `requested`, `courier_assigned`, `picked_up`, `delivering`, `delivered`,
+`cancelled` y `returned`, respectivamente.
 
 El tipo de negocio queda establecido al crearlo. Cada negocio nuevo se relaciona con el usuario autenticado como `Owner`. Las lecturas y escrituras se filtran por esa membresía, y un negocio eliminado se excluye de las consultas.
 
@@ -70,3 +96,14 @@ Los colores se validan como `#RRGGBB`. `LogoUrl` es opcional y por ahora acepta 
 - En desarrollo las claves de Data Protection se guardan en `Posnex.Api/.data-protection-keys/`, carpeta excluida de Git.
 
 Antes de producción quedan por agregar verificación de email, almacenamiento durable de claves de Data Protection, roles/permisos completos, auditoría durable y políticas de despliegue/backup.
+
+## Prueba de integración de operación
+
+Levanta la API sobre una base PostgreSQL de pruebas con las migraciones aplicadas. Ejecuta el siguiente comando desde la raíz de este repositorio con Node.js 22:
+
+```powershell
+$env:POSNEX_TEST_URL = "http://localhost:5071"
+node tests/operational-integration.mjs
+```
+
+El script crea dos cuentas y cuatro negocios de prueba. Comprueba que ventas, catálogo, movimientos de inventario, menú, meseros, comandas y sincronización quedan asociados al negocio correspondiente. La prueba crea datos en la base configurada por la API.

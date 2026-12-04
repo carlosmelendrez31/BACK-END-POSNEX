@@ -2,19 +2,41 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi;
 using Posnex.Api.Infrastructure;
 using Posnex.BLL;
+using Posnex.BLL.UberDirect;
 using Posnex.DAL;
 using Posnex.DAL.Persistence;
 
-var builder = WebApplication.CreateBuilder(args);
+var applyMigrations = args.Contains("--migrate", StringComparer.Ordinal);
+var builder = WebApplication.CreateBuilder(args.Where(arg => arg != "--migrate").ToArray());
+
+if (applyMigrations)
+{
+    builder.Services.AddDataAccess(builder.Configuration);
+    await using var migrationHost = builder.Build();
+    await using var scope = migrationHost.Services.CreateAsyncScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<PosnexDbContext>();
+    await dbContext.Database.MigrateAsync();
+    return;
+}
 
 if (builder.Environment.IsDevelopment())
 {
     var keyDirectory = Path.Combine(builder.Environment.ContentRootPath, ".data-protection-keys");
     Directory.CreateDirectory(keyDirectory);
     builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+}
+
+if (!builder.Environment.IsDevelopment()
+    && builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 } keyDirectoryPath)
+{
+    Directory.CreateDirectory(keyDirectoryPath);
+    builder.Services.AddDataProtection()
+        .SetApplicationName("POSNEX")
+        .PersistKeysToFileSystem(new DirectoryInfo(keyDirectoryPath));
 }
 
 builder.Services.AddProblemDetails();
@@ -41,6 +63,11 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.AddBusinessLogic();
 builder.Services.AddDataAccess(builder.Configuration);
+builder.Services.Configure<UberDirectOptions>(builder.Configuration.GetSection("UberDirect"));
+builder.Services.AddHttpClient("UberDirectApi", client =>
+    client.BaseAddress = new Uri("https://api.uber.com/"));
+builder.Services.AddHttpClient("UberDirectAuth");
+builder.Services.AddSingleton<IUberDirectProvider, UberDirectProvider>();
 
 builder.Services
     .AddIdentityApiEndpoints<IdentityUser<Guid>>(options =>
