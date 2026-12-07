@@ -1,5 +1,5 @@
-
 using Posnex.BLL.Businesses;
+using Posnex.BLL.Observability;
 using Posnex.Entities;
 
 namespace Posnex.BLL.Sales;
@@ -30,11 +30,23 @@ public sealed class SaleService(ISaleRepository repository) : ISaleService
                 .ToList()
         };
 
-        return await repository.CreateAsync(
+        using var activity = PosnexTelemetry.Source.StartActivity("venta.registrar");
+        activity?.SetTag("posnex.negocio.id", businessId);
+        var sale = await repository.CreateAsync(
             businessId,
             userId,
             normalizedCommand,
             cancellationToken);
+
+        var methods = normalizedCommand.Payments.Select(payment => payment.Method).Distinct().ToList();
+        var method = methods.Count == 1 ? methods[0] : "mixto";
+        activity?.SetTag("posnex.venta.id", sale.Id);
+        activity?.SetTag("posnex.venta.total", sale.Total);
+        activity?.SetTag("posnex.venta.metodo_pago", method);
+        var tag = new KeyValuePair<string, object?>("metodo_pago", method);
+        PosnexTelemetry.Sales.Add(1, tag);
+        PosnexTelemetry.SaleAmount.Record((double)sale.Total, tag);
+        return sale;
     }
 
     public async Task<IReadOnlyList<Order>> ListAsync(

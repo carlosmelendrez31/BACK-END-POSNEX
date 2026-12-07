@@ -11,7 +11,7 @@ namespace Posnex.Api.Controllers.Sales;
 [ApiController]
 [Authorize]
 [Route("api/v1/businesses/{businessId:guid}/sales")]
-public sealed class SalesController(ISaleService saleService) : ControllerBase
+public sealed class SalesController(ISaleService saleService, ILogger<SalesController> logger) : ControllerBase
 {
     [HttpPost]
     [ProducesResponseType(typeof(SaleResponse), StatusCodes.Status200OK)]
@@ -43,6 +43,8 @@ public sealed class SalesController(ISaleService saleService) : ControllerBase
             command,
             cancellationToken);
 
+        logger.LogInformation("Venta {SaleId} registrada en el negocio {BusinessId}: {Items} productos por {Total} MXN",
+            order.Id, businessId, order.Items.Sum(item => item.Quantity), order.Total);
         return Ok(SaleResponse.FromEntity(order));
     }
 

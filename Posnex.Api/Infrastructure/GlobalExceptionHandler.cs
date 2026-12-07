@@ -23,7 +23,7 @@ public sealed class GlobalExceptionHandler(
         }
         else
         {
-            logger.LogError(exception, "Unhandled API exception. TraceId: {TraceId}", httpContext.TraceIdentifier);
+            logger.LogError(exception, "Error no controlado en {Route}", Observability.RouteOf(httpContext));
             httpContext.Response.StatusCode = StatusCodes.Status500InternalServerError;
         }
 

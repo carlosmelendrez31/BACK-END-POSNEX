@@ -1,6 +1,7 @@
 using NSubstitute;
 using Posnex.BLL.Businesses;
 using Posnex.BLL.Sales;
+using Posnex.Entities;
 
 namespace Posnex.UnitTests.Ventas;
 
@@ -26,6 +27,8 @@ public class VentaServiceTests
     [Test]
     public async Task Una_venta_valida_se_guarda_con_los_datos_limpios()
     {
+        repositorio.CreateAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CreateSaleCommand>(), Arg.Any<CancellationToken>())
+            .Returns(new Order(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), "sale", 50m, null, null, "online", Datos.Ahora));
         await servicio.CreateAsync(Guid.NewGuid(), Guid.NewGuid(), Venta(metodo: "  CASH "), CancellationToken.None);
 
         await repositorio.Received(1).CreateAsync(Arg.Any<Guid>(), Arg.Any<Guid>(),

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Posnex.BLL.Catalog;
 using Posnex.BLL.Notifications;
+using Posnex.BLL.Observability;
 using Posnex.Entities;
 
 namespace Posnex.BLL.CustomerOrders;
@@ -45,11 +46,19 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
     public async Task<GuestOrder> CreateAsync(
         string code, CreateGuestOrderCommand command, CancellationToken cancellationToken)
     {
+        using var activity = PosnexTelemetry.Source.StartActivity("pedido.crear");
         var business = await GetByCodeAsync(code, cancellationToken);
+        activity?.SetTag("posnex.negocio.id", business.Id);
         var normalized = Normalize(command);
         var existing = await repository.GetByClientRequestIdAsync(business.Id, command.ClientRequestId, cancellationToken);
         var order = existing ?? await repository.CreateAsync(business.Id, normalized, cancellationToken);
         EnsureSameRequest(order, normalized);
+
+        var result = existing is null ? "nuevo" : "reintento";
+        activity?.SetTag("posnex.pedido.id", order.Id);
+        activity?.SetTag("posnex.pedido.resultado", result);
+        activity?.SetTag("posnex.pedido.productos", order.Items.Count);
+        PosnexTelemetry.GuestOrders.Add(1, new KeyValuePair<string, object?>("resultado", result));
 
         if (existing is null)
         {

@@ -7,3 +7,4 @@ Posnex.Api/.data-protection-keys/
 *.suo
 .vs/
 **/TestResults/
+**/logs/

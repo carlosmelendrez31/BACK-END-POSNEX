@@ -8,6 +8,7 @@ using Microsoft.OpenApi;
 using Posnex.Api.Infrastructure;
 using Posnex.BLL;
 using Posnex.BLL.Notifications;
+using Posnex.BLL.Observability;
 using Posnex.BLL.UberDirect;
 using Posnex.DAL;
 using Posnex.DAL.Persistence;
@@ -41,6 +42,7 @@ if (!builder.Environment.IsDevelopment()
         .PersistKeysToFileSystem(new DirectoryInfo(keyDirectoryPath));
 }
 
+builder.AddPosnexObservability();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddControllers();
@@ -110,6 +112,14 @@ builder.Services.AddCors(options => options.AddPolicy("frontend", policy =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, _) =>
+    {
+        var route = Observability.RouteOf(context.HttpContext);
+        PosnexTelemetry.RejectedRequests.Add(1, new KeyValuePair<string, object?>("ruta", route));
+        context.HttpContext.RequestServices.GetRequiredService<ILogger<Program>>()
+            .LogWarning("Límite de peticiones alcanzado en {Route}", route);
+        return ValueTask.CompletedTask;
+    };
     AddPolicyPerAddress("auth", 10);
     AddPolicyPerAddress("guest", 120);
     AddPolicyPerAddress("guest-order", 6);
@@ -128,6 +138,7 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+app.UsePosnexRequestLogging();
 app.UseExceptionHandler();
 if (!app.Environment.IsDevelopment())
 {
@@ -167,5 +178,6 @@ app.MapGet("/health/ready", async (PosnexDbContext dbContext, CancellationToken 
         ? Results.Ok(new { status = "ready" })
         : Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "Database unavailable"))
     .AllowAnonymous();
+app.MapPosnexMetrics();
 
 app.Run();
