@@ -3,14 +3,44 @@ using Posnex.Entities;
 
 namespace Posnex.BLL.Restaurant;
 
+/// <param name="Username">Con usuario y contraseña el mesero puede entrar a tomar comandas.</param>
 public sealed record CreateWaiterCommand(
     string Name,
-    string? Phone);
+    string? Phone,
+    string? Username = null,
+    string? Password = null);
 
+/// <param name="Password">Vacía conserva la contraseña actual.</param>
 public sealed record UpdateWaiterCommand(
     string Name,
     string? Phone,
-    bool IsActive);
+    bool IsActive,
+    string? Username = null,
+    string? Password = null);
+
+/// <summary>Mesero que entró con su cuenta: solo ve el menú y sus comandas.</summary>
+public sealed record WaiterSession(
+    Guid WaiterId,
+    Guid BusinessId,
+    string WaiterName,
+    string BusinessName,
+    string? Username);
+
+public sealed record UpdateRestaurantOrderCommand(
+    string TableName,
+    string? KitchenNote,
+    IReadOnlyList<CreateRestaurantOrderItemCommand> Items);
+
+/// <summary>Cuentas de acceso de los meseros (usuario y contraseña).</summary>
+public interface IWaiterAccountService
+{
+    Task<Guid> CreateAsync(string username, string password, CancellationToken cancellationToken);
+    Task RenameAsync(Guid userId, string username, CancellationToken cancellationToken);
+    Task SetPasswordAsync(Guid userId, string password, CancellationToken cancellationToken);
+    /// <summary>Al desactivarlo la cuenta queda bloqueada y sus sesiones dejan de renovarse.</summary>
+    Task SetActiveAsync(Guid userId, bool active, CancellationToken cancellationToken);
+    Task DeleteAsync(Guid userId, CancellationToken cancellationToken);
+}
 
 public sealed record CreateRestaurantOrderItemCommand(
     Guid ProductId,
@@ -51,7 +81,8 @@ public sealed record WaiterResponse(
     string? Phone,
     bool IsActive,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? Username = null);
 
 public sealed record RestaurantOrderItemResponse(
     Guid ProductId,
@@ -84,6 +115,36 @@ public sealed record RestaurantOrderResponse(
 
 public interface IRestaurantRepository
 {
+    /// <summary>Solo el dueño o el personal del negocio, nunca un mesero.</summary>
+    Task EnsureManagerAccessAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<RestaurantWaiter?> FindWaiterAsync(
+        Guid businessId,
+        Guid waiterId,
+        CancellationToken cancellationToken);
+
+    Task<WaiterSession?> GetWaiterSessionAsync(
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<RestaurantOrderResponse>> GetWaiterOrdersAsync(
+        Guid businessId,
+        Guid waiterId,
+        DateTimeOffset since,
+        CancellationToken cancellationToken);
+
+    /// <param name="waiterId">Si lo pide un mesero, solo puede tocar sus propias comandas.</param>
+    Task<RestaurantOrderResponse> UpdateOrderAsync(
+        Guid businessId,
+        Guid userId,
+        Guid orderId,
+        UpdateRestaurantOrderCommand command,
+        Guid? waiterId,
+        CancellationToken cancellationToken);
+
     Task<IReadOnlyList<RestaurantMenuItemResponse>> GetMenuAsync(
         Guid businessId,
         Guid userId,
@@ -98,6 +159,7 @@ public interface IRestaurantRepository
         Guid businessId,
         Guid userId,
         CreateWaiterCommand command,
+        Guid? accountUserId,
         CancellationToken cancellationToken);
 
     Task<WaiterResponse> UpdateWaiterAsync(
@@ -105,6 +167,7 @@ public interface IRestaurantRepository
         Guid userId,
         Guid waiterId,
         UpdateWaiterCommand command,
+        Guid? newAccountUserId,
         CancellationToken cancellationToken);
 
     Task DeleteWaiterAsync(
@@ -124,11 +187,13 @@ public interface IRestaurantRepository
         CreateRestaurantOrderCommand command,
         CancellationToken cancellationToken);
 
+    /// <param name="waiterId">Si lo pide un mesero: solo sus comandas, y solo marcar entregada o cancelar.</param>
     Task<RestaurantOrderResponse> ChangeOrderStatusAsync(
         Guid businessId,
         Guid userId,
         Guid orderId,
         string status,
+        Guid? waiterId,
         CancellationToken cancellationToken);
 
     Task<RestaurantOrderResponse> CheckoutAsync(
@@ -137,7 +202,9 @@ public interface IRestaurantRepository
         Guid orderId,
         CheckoutRestaurantOrderCommand command,
         CancellationToken cancellationToken);
+
 }
+
 
 public interface IRestaurantService
 {
@@ -194,4 +261,25 @@ public interface IRestaurantService
         Guid orderId,
         CheckoutRestaurantOrderCommand command,
         CancellationToken cancellationToken);
+
+    Task<RestaurantOrderResponse> UpdateOrderAsync(
+        Guid businessId,
+        Guid userId,
+        Guid orderId,
+        UpdateRestaurantOrderCommand command,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>Lo que hace un mesero con su cuenta: ver el menú y manejar sus comandas.</summary>
+public interface IWaiterService
+{
+    Task<WaiterSession> GetSessionAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RestaurantMenuItemResponse>> GetMenuAsync(Guid userId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RestaurantOrderResponse>> GetOrdersAsync(Guid userId, CancellationToken cancellationToken);
+    Task<RestaurantOrderResponse> CreateOrderAsync(Guid userId, UpdateRestaurantOrderCommand command, Guid clientRequestId,
+        CancellationToken cancellationToken);
+    Task<RestaurantOrderResponse> UpdateOrderAsync(Guid userId, Guid orderId, UpdateRestaurantOrderCommand command,
+        CancellationToken cancellationToken);
+    Task<RestaurantOrderResponse> CancelOrderAsync(Guid userId, Guid orderId, CancellationToken cancellationToken);
+    Task<RestaurantOrderResponse> MarkServedAsync(Guid userId, Guid orderId, CancellationToken cancellationToken);
 }

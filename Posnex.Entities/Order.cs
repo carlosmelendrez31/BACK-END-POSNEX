@@ -36,6 +36,11 @@ public sealed class Order
     public Guid? GuestToken { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
 
+    /// <summary>Envío a domicilio (<c>delivery</c>) o pasar a recoger (<c>pickup</c>).</summary>
+    public string Fulfillment { get; private set; } = Entities.Fulfillment.Delivery;
+    /// <summary>Dónde recoge el cliente; se copia del negocio al pedir.</summary>
+    public string? PickupAddress { get; private set; }
+
     /// <summary>Cómo paga el cliente un pedido en línea: <c>cash</c> o <c>transfer</c>.</summary>
     public string PaymentMethod { get; private set; } = OnlinePayment.Cash;
     public string PaymentStatus { get; private set; } = OnlinePayment.OnDelivery;
@@ -165,8 +170,11 @@ public sealed class Order
     /// <summary>Pedido a domicilio que captura un cliente sin cuenta. Espera a que el negocio lo acepte.</summary>
     public static Order CreateGuest(
         Guid businessId, Guid clientRequestId, string folio, string customerName, string customerPhone,
-        DeliveryAddress address, string? note, DateTimeOffset now, TransferAccount? transferTo = null) => new()
+        DeliveryAddress? address, string? note, DateTimeOffset now, TransferAccount? transferTo = null,
+        string? pickupAddress = null) => new()
     {
+        Fulfillment = pickupAddress is null ? Entities.Fulfillment.Delivery : Entities.Fulfillment.Pickup,
+        PickupAddress = pickupAddress,
         PaymentMethod = transferTo is null ? OnlinePayment.Cash : OnlinePayment.Transfer,
         PaymentStatus = transferTo is null ? OnlinePayment.OnDelivery : OnlinePayment.AwaitingProof,
         TransferAccount = transferTo,
@@ -338,6 +346,19 @@ public sealed class Order
         WaiterId = waiterId;
         WaiterName = waiterName.Trim();
         KitchenNote = NormalizeOptionalText(kitchenNote);
+        UpdatedAt = now;
+    }
+
+    /// <summary>Recalcula la comanda después de agregar o quitar platillos.</summary>
+    public void RecalculateRestaurantTotals(DateTimeOffset now)
+    {
+        if (Kind != "restaurant")
+            throw new InvalidOperationException("El pedido no es una comanda de restaurante.");
+        var subtotal = Items.Sum(item => item.LineTotal);
+        if (Discount > subtotal)
+            throw new InvalidOperationException("El descuento supera el nuevo subtotal de la comanda.");
+        Subtotal = subtotal;
+        Total = subtotal - Discount;
         UpdatedAt = now;
     }
 

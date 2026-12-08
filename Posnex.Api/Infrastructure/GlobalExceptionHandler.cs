@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Posnex.BLL.Businesses;
 using Posnex.BLL.Catalog;
+using Posnex.BLL.Common;
 
 namespace Posnex.Api.Infrastructure;
 
@@ -13,7 +14,12 @@ public sealed class GlobalExceptionHandler(
     {
         var isValidationError = exception is BusinessValidationException or CatalogValidationException;
         var isNotFound = exception is PosnexResourceNotFoundException;
-        if (isValidationError)
+        var isForbidden = exception is BusinessAccessDeniedException;
+        if (isForbidden)
+        {
+            httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+        }
+        else if (isValidationError)
         {
             httpContext.Response.StatusCode = StatusCodes.Status400BadRequest;
         }
@@ -30,8 +36,8 @@ public sealed class GlobalExceptionHandler(
         var problem = new ProblemDetails
         {
             Status = httpContext.Response.StatusCode,
-            Title = isValidationError ? "Solicitud inválida" : isNotFound ? "No encontrado" : "Error interno",
-            Detail = isValidationError || isNotFound ? exception.Message : "Ocurrió un error. Comparte el identificador de seguimiento con soporte."
+            Title = isForbidden ? "Sin acceso" : isValidationError ? "Solicitud inválida" : isNotFound ? "No encontrado" : "Error interno",
+            Detail = isForbidden || isValidationError || isNotFound ? exception.Message : "Ocurrió un error. Comparte el identificador de seguimiento con soporte."
         };
         problem.Extensions["traceId"] = httpContext.TraceIdentifier;
 

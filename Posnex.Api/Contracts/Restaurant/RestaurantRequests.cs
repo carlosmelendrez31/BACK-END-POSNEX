@@ -5,12 +5,21 @@ namespace Posnex.Api.Contracts.Restaurant;
 
 public sealed record CreateWaiterRequest(
     string Name,
-    string? Phone);
+    string? Phone,
+    string? Username = null,
+    string? Password = null);
 
 public sealed record UpdateWaiterRequest(
     string Name,
     string? Phone,
-    bool IsActive);
+    bool IsActive,
+    string? Username = null,
+    string? Password = null);
+
+public sealed record UpdateRestaurantOrderRequest(
+    string? TableName,
+    string? KitchenNote,
+    IReadOnlyList<CreateRestaurantOrderItemRequest>? Items);
 
 public sealed record CreateRestaurantOrderItemRequest(
     Guid ProductId,
@@ -44,7 +53,9 @@ public static class RestaurantRequestMapping
 
         return new CreateWaiterCommand(
             request.Name,
-            request.Phone);
+            request.Phone,
+            request.Username,
+            request.Password);
     }
 
     public static UpdateWaiterCommand ToCommand(
@@ -55,7 +66,23 @@ public static class RestaurantRequestMapping
         return new UpdateWaiterCommand(
             request.Name,
             request.Phone,
-            request.IsActive);
+            request.IsActive,
+            request.Username,
+            request.Password);
+    }
+
+    public static UpdateRestaurantOrderCommand ToCommand(
+        this UpdateRestaurantOrderRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        return new UpdateRestaurantOrderCommand(
+            request.TableName ?? string.Empty,
+            request.KitchenNote,
+            request.Items?
+                .Select(item => new CreateRestaurantOrderItemCommand(item.ProductId, item.Quantity))
+                .ToList()
+            ?? []);
     }
 
     public static CreateRestaurantOrderCommand ToCommand(

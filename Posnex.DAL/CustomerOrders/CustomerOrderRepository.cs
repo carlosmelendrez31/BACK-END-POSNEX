@@ -50,13 +50,14 @@ public sealed class CustomerOrderRepository(PosnexDbContext dbContext) : ICustom
     }
 
     public async Task<Order> CreateAsync(
-        Guid businessId, CreateGuestOrderCommand command, TransferAccount? transferTo, CancellationToken cancellationToken)
+        Guid businessId, CreateGuestOrderCommand command, TransferAccount? transferTo, string? pickupAddress,
+        CancellationToken cancellationToken)
     {
         try
         {
             var now = DateTimeOffset.UtcNow;
             var order = Order.CreateGuest(businessId, command.ClientRequestId, $"P-{now:yyyyMMdd}-{Guid.NewGuid():N}"[..31],
-                command.CustomerName, command.CustomerPhone, command.Address, command.Note, now, transferTo);
+                command.CustomerName, command.CustomerPhone, command.Address, command.Note, now, transferTo, pickupAddress);
 
             var ids = command.Items.Select(item => item.ProductId).ToArray();
             var products = await dbContext.Products.AsNoTracking()

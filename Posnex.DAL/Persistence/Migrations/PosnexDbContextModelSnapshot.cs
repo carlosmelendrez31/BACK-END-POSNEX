@@ -232,6 +232,12 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasDefaultValue("#8D7350")
                         .HasColumnName("accent_color");
 
+                    b.Property<bool>("AcceptsPickup")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("accepts_pickup");
+
                     b.Property<bool>("AcceptsTransfers")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -261,6 +267,11 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)")
                         .HasColumnName("order_link_code");
+
+                    b.Property<string>("PickupAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("pickup_address");
 
                     b.Property<string>("PrimaryColor")
                         .IsRequired()
@@ -436,6 +447,14 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("folio");
 
+                    b.Property<string>("Fulfillment")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("delivery")
+                        .HasColumnName("fulfillment");
+
                     b.Property<Guid?>("GuestToken")
                         .HasColumnType("uuid")
                         .HasColumnName("guest_token");
@@ -485,6 +504,11 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasDefaultValue("on_delivery")
                         .HasColumnName("payment_status");
+
+                    b.Property<string>("PickupAddress")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("pickup_address");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -986,8 +1010,20 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("username");
+
                     b.HasKey("Id")
                         .HasName("PK_restaurant_waiters");
+
+                    b.HasIndex("UserId")
+                        .IsUnique();
 
                     b.HasIndex("BusinessId", "IsActive");
 
@@ -1257,6 +1293,11 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasForeignKey("BusinessId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Microsoft.AspNetCore.Identity.IdentityUser<System.Guid>", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Posnex.Entities.StockMovement", b =>
