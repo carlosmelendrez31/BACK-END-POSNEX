@@ -11,9 +11,13 @@ public sealed class Business
         string primaryColor,
         string secondaryColor,
         string? logoUrl,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string accentColor = DefaultAccentColor,
+        string theme = DefaultTheme)
     {
         Id = id;
+        AccentColor = accentColor;
+        Theme = theme;
         Name = name;
         Type = type;
         PrimaryColor = primaryColor;
@@ -30,6 +34,12 @@ public sealed class Business
     public string PrimaryColor { get; private set; } = "#304D3D";
     public string SecondaryColor { get; private set; } = "#E6C98B";
     public string? LogoUrl { get; private set; }
+    public const string DefaultAccentColor = "#8D7350";
+    public const string DefaultTheme = "light";
+    /// <summary>Color de los detalles de la interfaz (menú activo, resaltados).</summary>
+    public string AccentColor { get; private set; } = DefaultAccentColor;
+    /// <summary>Tema de la aplicación: <c>light</c> o <c>dark</c>.</summary>
+    public string Theme { get; private set; } = DefaultTheme;
 
     /// <summary>Código del link público para pedir. Sin código, el negocio no recibe pedidos de invitados.</summary>
     public string? OrderLinkCode { get; private set; }
@@ -43,12 +53,17 @@ public sealed class Business
         string primaryColor,
         string secondaryColor,
         string? logoUrl,
-        DateTimeOffset now)
+        DateTimeOffset now,
+        string? accentColor = null,
+        string? theme = null)
     {
         Name = name;
         PrimaryColor = primaryColor;
         SecondaryColor = secondaryColor;
         LogoUrl = logoUrl;
+        // Los clientes anteriores no mandan acento ni tema: se conserva lo guardado.
+        AccentColor = accentColor ?? AccentColor;
+        Theme = theme ?? Theme;
         UpdatedAt = now;
     }
 

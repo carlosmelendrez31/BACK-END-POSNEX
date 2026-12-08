@@ -48,7 +48,8 @@ public sealed class BusinessesController(IBusinessService businessService) : Con
             return BadRequest(new ProblemDetails { Title = "El tipo debe ser Ecommerce o Restaurant." });
 
         var created = await businessService.CreateAsync(
-            new CreateBusinessCommand(request.Name, type, request.PrimaryColor, request.SecondaryColor, request.LogoUrl),
+            new CreateBusinessCommand(request.Name, type, request.PrimaryColor, request.SecondaryColor, request.LogoUrl,
+                request.AccentColor, request.Theme),
             userId.Value,
             cancellationToken);
 
@@ -68,7 +69,8 @@ public sealed class BusinessesController(IBusinessService businessService) : Con
 
         var updated = await businessService.UpdateAsync(
             id,
-            new UpdateBusinessCommand(request.Name, request.PrimaryColor, request.SecondaryColor, request.LogoUrl),
+            new UpdateBusinessCommand(request.Name, request.PrimaryColor, request.SecondaryColor, request.LogoUrl,
+                request.AccentColor, request.Theme),
             userId.Value,
             cancellationToken);
 

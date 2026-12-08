@@ -9,6 +9,8 @@ public sealed record BusinessResponse(
     string PrimaryColor,
     string SecondaryColor,
     string? LogoUrl,
+    string AccentColor,
+    string Theme,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt)
 {
@@ -19,6 +21,8 @@ public sealed record BusinessResponse(
         business.PrimaryColor,
         business.SecondaryColor,
         business.LogoUrl,
+        business.AccentColor,
+        business.Theme,
         business.CreatedAt,
         business.UpdatedAt);
 }
