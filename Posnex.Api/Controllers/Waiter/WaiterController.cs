@@ -43,6 +43,12 @@ public sealed class WaiterController(IWaiterService waiters) : ControllerBase
     public async Task<RestaurantOrderResponse> Served(Guid orderId, CancellationToken cancellationToken) =>
         await waiters.MarkServedAsync(UserId, orderId, cancellationToken);
 
+    /// <summary>El mesero cobra la comanda (si el restaurante lo permite).</summary>
+    [HttpPost("orders/{orderId:guid}/checkout")]
+    public async Task<RestaurantOrderResponse> Checkout(Guid orderId, [FromBody] WaiterCheckoutCommand request,
+        CancellationToken cancellationToken) =>
+        await waiters.CheckoutAsync(UserId, orderId, request, cancellationToken);
+
     private Guid UserId =>
         Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : Guid.Empty;
 }

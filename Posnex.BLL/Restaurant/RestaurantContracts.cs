@@ -24,7 +24,15 @@ public sealed record WaiterSession(
     Guid BusinessId,
     string WaiterName,
     string BusinessName,
-    string? Username);
+    string? Username,
+    bool CanCharge = false,
+    TransferAccount? TransferTo = null);
+
+/// <summary>Ajustes del restaurante: si el mesero puede cobrar o se cobra en caja.</summary>
+public sealed record RestaurantSettings(bool WaitersCanCharge);
+
+/// <summary>Cobro que hace el mesero: efectivo o transferencia, por el total de la comanda.</summary>
+public sealed record WaiterCheckoutCommand(string Method, string? Reference);
 
 public sealed record UpdateRestaurantOrderCommand(
     string TableName,
@@ -94,7 +102,8 @@ public sealed record RestaurantOrderItemResponse(
 public sealed record RestaurantPaymentResponse(
     string Method,
     decimal Amount,
-    string? Reference);
+    string? Reference,
+    bool ByWaiter = false);
 
 public sealed record RestaurantOrderResponse(
     Guid Id,
@@ -201,10 +210,20 @@ public interface IRestaurantRepository
         Guid userId,
         Guid orderId,
         CheckoutRestaurantOrderCommand command,
+        Guid? waiterId,
         CancellationToken cancellationToken);
 
-}
+    Task<RestaurantSettings> GetSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken);
 
+    Task<RestaurantSettings> UpdateSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        RestaurantSettings settings,
+        CancellationToken cancellationToken);
+}
 
 public interface IRestaurantService
 {
@@ -268,6 +287,17 @@ public interface IRestaurantService
         Guid orderId,
         UpdateRestaurantOrderCommand command,
         CancellationToken cancellationToken);
+
+    Task<RestaurantSettings> GetSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken);
+
+    Task<RestaurantSettings> UpdateSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        RestaurantSettings settings,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Lo que hace un mesero con su cuenta: ver el menú y manejar sus comandas.</summary>
@@ -282,4 +312,6 @@ public interface IWaiterService
         CancellationToken cancellationToken);
     Task<RestaurantOrderResponse> CancelOrderAsync(Guid userId, Guid orderId, CancellationToken cancellationToken);
     Task<RestaurantOrderResponse> MarkServedAsync(Guid userId, Guid orderId, CancellationToken cancellationToken);
+    Task<RestaurantOrderResponse> CheckoutAsync(Guid userId, Guid orderId, WaiterCheckoutCommand command,
+        CancellationToken cancellationToken);
 }

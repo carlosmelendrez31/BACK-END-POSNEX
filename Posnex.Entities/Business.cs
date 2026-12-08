@@ -46,6 +46,9 @@ public sealed class Business
 
     /// <summary>Si el cliente puede pagar por transferencia al pedir en línea.</summary>
     public bool AcceptsTransfers { get; private set; }
+
+    /// <summary>Restaurante: si el mesero puede cobrar en la mesa. Si no, se cobra en caja.</summary>
+    public bool WaitersCanCharge { get; private set; }
     /// <summary>Se conserva aunque se apaguen las transferencias, para no volver a escribirla.</summary>
     public TransferAccount? TransferAccount { get; private set; }
 
@@ -91,6 +94,12 @@ public sealed class Business
             throw new ArgumentException("La CLABE no es válida.");
         AcceptsTransfers = acceptsTransfers;
         TransferAccount = account;
+        UpdatedAt = now;
+    }
+
+    public void SetWaitersCanCharge(bool allowed, DateTimeOffset now)
+    {
+        WaitersCanCharge = allowed;
         UpdatedAt = now;
     }
 
