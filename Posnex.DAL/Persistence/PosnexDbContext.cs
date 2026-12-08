@@ -41,6 +41,10 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.PrimaryColor).HasColumnName("primary_color").HasMaxLength(7).IsRequired();
             entity.Property(x => x.SecondaryColor).HasColumnName("secondary_color").HasMaxLength(7).IsRequired();
             entity.Property(x => x.LogoUrl).HasColumnName("logo_url").HasMaxLength(2048);
+            entity.Property(x => x.AccentColor).HasColumnName("accent_color").HasMaxLength(7).IsRequired()
+                .HasDefaultValue(Business.DefaultAccentColor);
+            entity.Property(x => x.Theme).HasColumnName("theme").HasMaxLength(8).IsRequired()
+                .HasDefaultValue(Business.DefaultTheme);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at").IsRequired();
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsRequired();
             entity.Property(x => x.IsDeleted).HasColumnName("is_deleted").IsRequired();

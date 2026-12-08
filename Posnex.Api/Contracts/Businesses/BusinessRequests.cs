@@ -16,6 +16,12 @@ public sealed class CreateBusinessRequest
     [Required, RegularExpression("^#[0-9a-fA-F]{6}$")]
     public string SecondaryColor { get; init; } = "#E6C98B";
 
+    [RegularExpression("^#[0-9a-fA-F]{6}$")]
+    public string? AccentColor { get; init; }
+
+    [RegularExpression("^(light|dark)$")]
+    public string? Theme { get; init; }
+
     [StringLength(2048), Url]
     public string? LogoUrl { get; init; }
 }
@@ -30,6 +36,12 @@ public sealed class UpdateBusinessRequest
 
     [Required, RegularExpression("^#[0-9a-fA-F]{6}$")]
     public string SecondaryColor { get; init; } = string.Empty;
+
+    [RegularExpression("^#[0-9a-fA-F]{6}$")]
+    public string? AccentColor { get; init; }
+
+    [RegularExpression("^(light|dark)$")]
+    public string? Theme { get; init; }
 
     [StringLength(2048), Url]
     public string? LogoUrl { get; init; }

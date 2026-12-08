@@ -7,13 +7,17 @@ public sealed record CreateBusinessCommand(
     BusinessType Type,
     string PrimaryColor,
     string SecondaryColor,
-    string? LogoUrl);
+    string? LogoUrl,
+    string? AccentColor = null,
+    string? Theme = null);
 
 public sealed record UpdateBusinessCommand(
     string Name,
     string PrimaryColor,
     string SecondaryColor,
-    string? LogoUrl);
+    string? LogoUrl,
+    string? AccentColor = null,
+    string? Theme = null);
 
 public interface IBusinessRepository
 {
