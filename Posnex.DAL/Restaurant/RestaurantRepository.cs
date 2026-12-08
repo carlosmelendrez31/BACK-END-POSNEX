@@ -28,14 +28,59 @@ public sealed class RestaurantRepository(
         dbContext.RestaurantWaiters.AsNoTracking()
             .FirstOrDefaultAsync(waiter => waiter.Id == waiterId && waiter.BusinessId == businessId, cancellationToken);
 
-    public Task<WaiterSession?> GetWaiterSessionAsync(
+    public async Task<WaiterSession?> GetWaiterSessionAsync(
         Guid userId,
-        CancellationToken cancellationToken) =>
-        (from waiter in dbContext.RestaurantWaiters.AsNoTracking()
-         join business in dbContext.Businesses.AsNoTracking() on waiter.BusinessId equals business.Id
-         where waiter.UserId == userId && waiter.IsActive && business.Type == BusinessType.Restaurant
-         select new WaiterSession(waiter.Id, business.Id, waiter.Name, business.Name, waiter.Username))
-        .FirstOrDefaultAsync(cancellationToken);
+        CancellationToken cancellationToken)
+    {
+        var row = await (
+            from waiter in dbContext.RestaurantWaiters.AsNoTracking()
+            join business in dbContext.Businesses.AsNoTracking() on waiter.BusinessId equals business.Id
+            where waiter.UserId == userId && waiter.IsActive && business.Type == BusinessType.Restaurant
+            select new
+            {
+                waiter.Id,
+                BusinessId = business.Id,
+                waiter.Name,
+                BusinessName = business.Name,
+                waiter.Username,
+                business.WaitersCanCharge,
+                business.AcceptsTransfers,
+                business.TransferAccount
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        return row is null
+            ? null
+            : new WaiterSession(row.Id, row.BusinessId, row.Name, row.BusinessName, row.Username,
+                row.WaitersCanCharge, row.AcceptsTransfers ? row.TransferAccount : null);
+    }
+
+    public async Task<RestaurantSettings> GetSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        await ValidateRestaurantAccessAsync(businessId, userId, cancellationToken);
+        var canCharge = await dbContext.Businesses.AsNoTracking()
+            .Where(business => business.Id == businessId)
+            .Select(business => business.WaitersCanCharge)
+            .FirstAsync(cancellationToken);
+        return new RestaurantSettings(canCharge);
+    }
+
+    public async Task<RestaurantSettings> UpdateSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        RestaurantSettings settings,
+        CancellationToken cancellationToken)
+    {
+        await EnsureManagerAccessAsync(businessId, userId, cancellationToken);
+        var business = await dbContext.Businesses
+            .FirstAsync(item => item.Id == businessId, cancellationToken);
+        business.SetWaitersCanCharge(settings.WaitersCanCharge, DateTimeOffset.UtcNow);
+        await dbContext.SaveChangesAsync(cancellationToken);
+        return new RestaurantSettings(business.WaitersCanCharge);
+    }
 
     public async Task<IReadOnlyList<RestaurantOrderResponse>> GetWaiterOrdersAsync(
         Guid businessId,
@@ -650,6 +695,7 @@ public sealed class RestaurantRepository(
         Guid userId,
         Guid orderId,
         CheckoutRestaurantOrderCommand command,
+        Guid? waiterId,
         CancellationToken cancellationToken)
     {
         await using var transaction =
@@ -657,7 +703,14 @@ public sealed class RestaurantRepository(
                 cancellationToken);
 
         await ValidateRestaurantAccessAsync(
-            businessId, userId, cancellationToken);
+            businessId, userId, cancellationToken, allowWaiter: waiterId is not null);
+
+        if (waiterId is not null &&
+            !await dbContext.Businesses.AnyAsync(
+                business => business.Id == businessId && business.WaitersCanCharge,
+                cancellationToken))
+            throw new BusinessValidationException(
+                "En este restaurante se cobra en caja.");
 
         await dbContext.Database.SqlQuery<int>($"""
             SELECT 1 AS "Value" FROM orders
@@ -678,6 +731,10 @@ public sealed class RestaurantRepository(
             throw new BusinessValidationException(
                 "La comanda no existe.");
 
+        if (waiterId is not null && order.WaiterId != waiterId)
+            throw new BusinessValidationException(
+                "Esta comanda la tomó otro mesero.");
+
         if (order.Status != "delivered")
             throw new BusinessValidationException(
                 "La comanda debe estar entregada antes de cobrarla.");
@@ -685,6 +742,11 @@ public sealed class RestaurantRepository(
         if (order.HasBeenPaid() || order.Payments.Count > 0)
             throw new BusinessValidationException(
                 "La comanda ya tiene pagos registrados.");
+
+        // El mesero cobra la comanda completa en un solo pago.
+        if (waiterId is not null)
+            command = new CheckoutRestaurantOrderCommand(
+                [command.Payments[0] with { Amount = order.Total }]);
 
         var paymentTotal = command.Payments.Sum(
             payment => payment.Amount);
@@ -698,7 +760,7 @@ public sealed class RestaurantRepository(
         foreach (var payment in command.Payments)
         {
             var orderPayment = new OrderPayment(
-                order.Id, payment.Method, payment.Amount, payment.Reference, now);
+                order.Id, payment.Method, payment.Amount, payment.Reference, now, waiterId);
             order.AddPayment(orderPayment);
             dbContext.OrderPayments.Add(orderPayment);
         }
@@ -811,7 +873,8 @@ public sealed class RestaurantRepository(
                 new RestaurantPaymentResponse(
                     payment.Method,
                     payment.Amount,
-                    payment.Reference))
+                    payment.Reference,
+                    payment.CollectedByWaiterId is not null))
                 .ToList());
     }
 

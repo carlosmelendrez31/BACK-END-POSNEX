@@ -56,6 +56,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasIndex(x => x.OrderLinkCode).IsUnique();
             entity.Property(x => x.AcceptsTransfers).HasColumnName("accepts_transfers").HasDefaultValue(false);
             entity.Property(x => x.AcceptsPickup).HasColumnName("accepts_pickup").HasDefaultValue(false);
+            entity.Property(x => x.WaitersCanCharge).HasColumnName("waiters_can_charge").HasDefaultValue(false);
             entity.Property(x => x.PickupAddress).HasColumnName("pickup_address").HasMaxLength(250);
             entity.Property(x => x.TransferAccount).HasColumnName("transfer_account").HasColumnType("jsonb")
                 .HasConversion(
@@ -289,6 +290,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.Method).HasColumnName("method").HasMaxLength(16).IsRequired();
             entity.Property(x => x.Amount).HasColumnName("amount").HasPrecision(12, 2);
             entity.Property(x => x.Reference).HasColumnName("reference");
+            entity.Property(x => x.CollectedByWaiterId).HasColumnName("collected_by_waiter_id");
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
 
             entity.HasIndex(x => x.OrderId);

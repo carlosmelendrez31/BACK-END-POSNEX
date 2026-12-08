@@ -180,6 +180,26 @@ public sealed class RestaurantController(
         return Ok(result);
     }
 
+    /// <summary>Si el mesero puede cobrar en la mesa o todo se cobra en caja.</summary>
+    [HttpGet("settings")]
+    public async Task<IActionResult> GetSettings(Guid businessId, CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+        return Ok(await restaurantService.GetSettingsAsync(businessId, userId, cancellationToken));
+    }
+
+    [HttpPut("settings")]
+    public async Task<IActionResult> UpdateSettings(
+        Guid businessId,
+        [FromBody] RestaurantSettings request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+        return Ok(await restaurantService.UpdateSettingsAsync(businessId, userId, request, cancellationToken));
+    }
+
     private bool TryGetUserId(out Guid userId)
     {
         var value =

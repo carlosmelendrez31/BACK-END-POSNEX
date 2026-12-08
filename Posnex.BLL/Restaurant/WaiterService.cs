@@ -52,6 +52,32 @@ public sealed class WaiterService(IRestaurantRepository repository) : IWaiterSer
     public Task<RestaurantOrderResponse> MarkServedAsync(Guid userId, Guid orderId, CancellationToken cancellationToken) =>
         ChangeAsync(userId, orderId, "delivered", cancellationToken);
 
+    /// <summary>
+    /// El mesero cobra la comanda completa en efectivo o transferencia,
+    /// solo si el restaurante se lo permite; si no, se cobra en caja.
+    /// </summary>
+    public async Task<RestaurantOrderResponse> CheckoutAsync(Guid userId, Guid orderId,
+        WaiterCheckoutCommand command, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(command);
+        if (orderId == Guid.Empty)
+            throw new Businesses.BusinessValidationException("La comanda no es válida.");
+        if (command.Method is not ("cash" or "transfer"))
+            throw new Businesses.BusinessValidationException("El mesero solo puede cobrar en efectivo o transferencia.");
+        var reference = string.IsNullOrWhiteSpace(command.Reference) ? null : command.Reference.Trim();
+        if (reference?.Length > 250)
+            throw new Businesses.BusinessValidationException("La referencia del pago no puede superar 250 caracteres.");
+
+        var session = await GetSessionAsync(userId, cancellationToken);
+        if (!session.CanCharge)
+            throw new Businesses.BusinessValidationException("En este restaurante se cobra en caja.");
+
+        // El importe lo pone el repositorio con el total real de la comanda.
+        return await repository.CheckoutAsync(session.BusinessId, userId, orderId,
+            new CheckoutRestaurantOrderCommand([new CreateRestaurantPaymentCommand(command.Method, 0m, reference)]),
+            session.WaiterId, cancellationToken);
+    }
+
     private async Task<RestaurantOrderResponse> ChangeAsync(Guid userId, Guid orderId, string status,
         CancellationToken cancellationToken)
     {

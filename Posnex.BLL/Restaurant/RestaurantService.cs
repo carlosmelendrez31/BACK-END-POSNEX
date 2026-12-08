@@ -277,7 +277,27 @@ public sealed class RestaurantService(
 
         return restaurantRepository.CheckoutAsync(
             businessId, userId, orderId,
-            command, cancellationToken);
+            command, null, cancellationToken);
+    }
+
+    public Task<RestaurantSettings> GetSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken)
+    {
+        ValidateIds(businessId, userId);
+        return restaurantRepository.GetSettingsAsync(businessId, userId, cancellationToken);
+    }
+
+    public Task<RestaurantSettings> UpdateSettingsAsync(
+        Guid businessId,
+        Guid userId,
+        RestaurantSettings settings,
+        CancellationToken cancellationToken)
+    {
+        ValidateIds(businessId, userId);
+        ArgumentNullException.ThrowIfNull(settings);
+        return restaurantRepository.UpdateSettingsAsync(businessId, userId, settings, cancellationToken);
     }
 
     public Task<RestaurantOrderResponse> UpdateOrderAsync(

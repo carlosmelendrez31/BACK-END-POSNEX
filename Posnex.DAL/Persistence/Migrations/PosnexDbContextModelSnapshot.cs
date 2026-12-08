@@ -307,6 +307,12 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
 
+                    b.Property<bool>("WaitersCanCharge")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("waiters_can_charge");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Name");
@@ -635,6 +641,10 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("amount");
+
+                    b.Property<Guid?>("CollectedByWaiterId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("collected_by_waiter_id");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
