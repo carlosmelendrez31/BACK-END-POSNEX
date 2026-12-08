@@ -55,7 +55,11 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             ? (business.AcceptsTransfers ? business.TransferAccount : null)
                 ?? throw new CatalogValidationException("Este negocio ya no recibe transferencias. Elige otra forma de pago.")
             : null;
-        var order = existing ?? await repository.CreateAsync(business.Id, normalized, transferTo, cancellationToken);
+        var pickupAddress = normalized.Fulfillment == Fulfillment.Pickup
+            ? (business.AcceptsPickup ? business.PickupAddress : null)
+                ?? throw new CatalogValidationException("Este negocio no tiene servicio para pasar a recoger. Elige envío a domicilio.")
+            : null;
+        var order = existing ?? await repository.CreateAsync(business.Id, normalized, transferTo, pickupAddress, cancellationToken);
         EnsureSameRequest(order, normalized);
 
         var result = existing is null ? "nuevo" : "reintento";
@@ -69,7 +73,7 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             var pieces = order.Items.Sum(item => item.Quantity);
             notifications.Publish(new PushNotification(business.Id, null, $"Nuevo pedido en {business.Name}",
                 string.Create(CultureInfo.InvariantCulture,
-                    $"{pieces} {(pieces == 1 ? "producto" : "productos")} · ${order.Total:N2}. Toca para revisarlo."),
+                    $"{pieces} {(pieces == 1 ? "producto" : "productos")} · ${order.Total:N2}{(order.Fulfillment == Fulfillment.Pickup ? " · pasa a recoger" : "")}. Toca para revisarlo."),
                 "/customer-orders",
                 new Dictionary<string, string>
                 {
@@ -141,7 +145,15 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
         }
         if (command.AcceptsTransfers && account is null)
             throw new CatalogValidationException("Para aceptar transferencias escribe la CLABE, el banco y el titular.");
-        business.UpdateTransferSettings(command.AcceptsTransfers, account, DateTimeOffset.UtcNow);
+        var now = DateTimeOffset.UtcNow;
+        business.UpdateTransferSettings(command.AcceptsTransfers, account, now);
+        if (command.AcceptsPickup is { } acceptsPickup)
+        {
+            var pickupAddress = Optional(command.PickupAddress, "Dirección para recoger", 250);
+            if (acceptsPickup && pickupAddress is null)
+                throw new CatalogValidationException("Para que pasen a recoger escribe la dirección del negocio.");
+            business.UpdatePickupSettings(acceptsPickup, pickupAddress, now);
+        }
         await repository.SaveChangesAsync(cancellationToken);
         return business;
     }
@@ -229,7 +241,21 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             || phone.Count(char.IsAsciiDigit) is < 10 or > 15)
             throw new CatalogValidationException("Escribe un teléfono de 10 dígitos.");
 
-        var address = command.Address;
+        if (command.Fulfillment is not (Fulfillment.Delivery or Fulfillment.Pickup))
+            throw new CatalogValidationException("Elige si te lo envían o si pasas a recogerlo.");
+        if (command.PaymentMethod is not (OnlinePayment.Cash or OnlinePayment.Transfer))
+            throw new CatalogValidationException("Elige cómo vas a pagar: efectivo o transferencia.");
+
+        var common = command with
+        {
+            CustomerName = Required(command.CustomerName, "Nombre", 120),
+            CustomerPhone = phone,
+            Note = Optional(command.Note, "Nota", 250)
+        };
+        // Quien pasa a recoger no da dirección.
+        if (command.Fulfillment == Fulfillment.Pickup) return common with { Address = null };
+
+        var address = command.Address ?? throw new CatalogValidationException("Escribe la dirección de entrega.");
         var zipCode = Required(address.ZipCode, "Código postal", 5);
         if (zipCode.Length != 5 || !zipCode.All(char.IsAsciiDigit))
             throw new CatalogValidationException("El código postal debe tener 5 dígitos.");
@@ -237,14 +263,8 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             || address.Latitude is < -90 or > 90 || address.Longitude is < -180 or > 180)
             throw new CatalogValidationException("La ubicación del mapa no es válida.");
 
-        if (command.PaymentMethod is not (OnlinePayment.Cash or OnlinePayment.Transfer))
-            throw new CatalogValidationException("Elige cómo vas a pagar: efectivo o transferencia.");
-
-        return command with
+        return common with
         {
-            CustomerName = Required(command.CustomerName, "Nombre", 120),
-            CustomerPhone = phone,
-            Note = Optional(command.Note, "Nota", 250),
             Address = address with
             {
                 Street = Required(address.Street, "Calle y número", 160),
@@ -274,7 +294,8 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
     private static void EnsureSameRequest(Order order, CreateGuestOrderCommand command)
     {
         var saved = order.Items.Select(item => (item.ProductId, item.Quantity)).ToHashSet();
-        if (order.GuestToken is null || order.PaymentMethod != command.PaymentMethod || !saved.SetEquals(command.Items.Select(item => (item.ProductId, item.Quantity))))
+        if (order.GuestToken is null || order.PaymentMethod != command.PaymentMethod
+            || order.Fulfillment != command.Fulfillment || !saved.SetEquals(command.Items.Select(item => (item.ProductId, item.Quantity))))
             throw new CatalogValidationException("El identificador del pedido ya se utilizó con otros datos.");
     }
 }

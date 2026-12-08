@@ -5,11 +5,14 @@ namespace Posnex.BLL.CustomerOrders;
 public sealed record GuestOrderItemCommand(Guid ProductId, int Quantity);
 
 public sealed record CreateGuestOrderCommand(
-    Guid ClientRequestId, string CustomerName, string CustomerPhone, DeliveryAddress Address,
-    string? Note, IReadOnlyList<GuestOrderItemCommand> Items, string PaymentMethod = OnlinePayment.Cash);
+    Guid ClientRequestId, string CustomerName, string CustomerPhone, DeliveryAddress? Address,
+    string? Note, IReadOnlyList<GuestOrderItemCommand> Items, string PaymentMethod = OnlinePayment.Cash,
+    string Fulfillment = Entities.Fulfillment.Delivery);
 
 /// <summary>Datos de cobro del negocio. La CLABE, el banco y el titular pueden quedar guardados aunque se apaguen.</summary>
-public sealed record UpdatePaymentSettingsCommand(bool AcceptsTransfers, string? Clabe, string? Bank, string? Holder);
+/// <param name="AcceptsPickup">Nulo en clientes anteriores: se conserva lo guardado.</param>
+public sealed record UpdatePaymentSettingsCommand(bool AcceptsTransfers, string? Clabe, string? Bank, string? Holder,
+    bool? AcceptsPickup = null, string? PickupAddress = null);
 
 public sealed record PublicMenuProduct(
     Guid Id, string Name, string Brand, string Category, decimal Price, string? ImageUrl, int MaximumQuantity);
@@ -30,7 +33,7 @@ public interface ICustomerOrderRepository
     Task<Order?> GetByClientRequestIdAsync(Guid businessId, Guid clientRequestId, CancellationToken cancellationToken);
     Task<(Order Order, string BusinessName)?> GetByGuestTokenAsync(Guid guestToken, CancellationToken cancellationToken);
     Task<Order> CreateAsync(Guid businessId, CreateGuestOrderCommand command, TransferAccount? transferTo,
-        CancellationToken cancellationToken);
+        string? pickupAddress, CancellationToken cancellationToken);
     /// <summary>Guarda el comprobante y pasa el pago a revisión. Es nulo si la llave no corresponde a ningún pedido.</summary>
     Task<(Order Order, string BusinessName)?> SaveReceiptAsync(
         Guid guestToken, string contentType, byte[] content, CancellationToken cancellationToken);

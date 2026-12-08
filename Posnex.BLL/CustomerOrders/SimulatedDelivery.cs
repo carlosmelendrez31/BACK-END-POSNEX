@@ -15,6 +15,8 @@ public sealed record SimulatedDelivery(string Stage, double Progress)
 
     public static SimulatedDelivery? For(Order order, DateTimeOffset now)
     {
+        // Quien pasa a recoger no tiene repartidor.
+        if (order.Fulfillment == Fulfillment.Pickup) return null;
         if (order.AcceptedAt is not { } acceptedAt || order.Status == "cancelled") return null;
         if (order.Status == "completed") return new("delivered", 1);
         var seconds = (now - acceptedAt).TotalSeconds;

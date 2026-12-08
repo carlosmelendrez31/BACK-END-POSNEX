@@ -13,6 +13,10 @@ public sealed class RestaurantWaiter
 
     public bool IsActive { get; private set; }
 
+    /// <summary>Cuenta con la que el mesero entra a tomar comandas; nula si el dueño no le dio acceso.</summary>
+    public Guid? UserId { get; private set; }
+    public string? Username { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
 
@@ -47,6 +51,22 @@ public sealed class RestaurantWaiter
 
         Name = name.Trim();
         Phone = Normalize(phone);
+        UpdatedAt = now;
+    }
+
+    public void LinkAccount(Guid userId, string username, DateTimeOffset now)
+    {
+        if (userId == Guid.Empty || string.IsNullOrWhiteSpace(username))
+            throw new ArgumentException("La cuenta del mesero no es válida.");
+        UserId = userId;
+        Username = username;
+        UpdatedAt = now;
+    }
+
+    public void Rename(string username, DateTimeOffset now)
+    {
+        if (UserId is null) throw new InvalidOperationException("El mesero no tiene cuenta.");
+        Username = username;
         UpdatedAt = now;
     }
 

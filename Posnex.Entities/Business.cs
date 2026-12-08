@@ -48,6 +48,11 @@ public sealed class Business
     public bool AcceptsTransfers { get; private set; }
     /// <summary>Se conserva aunque se apaguen las transferencias, para no volver a escribirla.</summary>
     public TransferAccount? TransferAccount { get; private set; }
+
+    /// <summary>Si el cliente puede pasar a recoger su pedido en línea.</summary>
+    public bool AcceptsPickup { get; private set; }
+    /// <summary>Dónde se recoge. Se muestra en el menú público.</summary>
+    public string? PickupAddress { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public bool IsDeleted { get; private set; }
@@ -86,6 +91,15 @@ public sealed class Business
             throw new ArgumentException("La CLABE no es válida.");
         AcceptsTransfers = acceptsTransfers;
         TransferAccount = account;
+        UpdatedAt = now;
+    }
+
+    public void UpdatePickupSettings(bool acceptsPickup, string? pickupAddress, DateTimeOffset now)
+    {
+        if (acceptsPickup && string.IsNullOrWhiteSpace(pickupAddress))
+            throw new ArgumentException("Para que pasen a recoger escribe la dirección del negocio.");
+        AcceptsPickup = acceptsPickup;
+        PickupAddress = string.IsNullOrWhiteSpace(pickupAddress) ? null : pickupAddress.Trim();
         UpdatedAt = now;
     }
 

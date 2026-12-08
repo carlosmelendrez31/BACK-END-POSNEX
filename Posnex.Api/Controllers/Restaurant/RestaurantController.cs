@@ -146,6 +146,20 @@ public sealed class RestaurantController(
         return Ok(result);
     }
 
+    [HttpPut("orders/{orderId:guid}")]
+    public async Task<IActionResult> UpdateOrder(
+        Guid businessId,
+        Guid orderId,
+        [FromBody] UpdateRestaurantOrderRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!TryGetUserId(out var userId))
+            return Unauthorized();
+
+        return Ok(await restaurantService.UpdateOrderAsync(
+            businessId, userId, orderId, request.ToCommand(), cancellationToken));
+    }
+
     [HttpPost("orders/{orderId:guid}/checkout")]
     public async Task<IActionResult> Checkout(
         Guid businessId,

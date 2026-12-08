@@ -9,6 +9,7 @@ using Posnex.Api.Infrastructure;
 using Posnex.BLL;
 using Posnex.BLL.Notifications;
 using Posnex.BLL.Observability;
+using Posnex.BLL.Restaurant;
 using Posnex.BLL.UberDirect;
 using Posnex.DAL;
 using Posnex.DAL.Persistence;
@@ -45,7 +46,7 @@ if (!builder.Environment.IsDevelopment()
 builder.AddPosnexObservability();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-builder.Services.AddControllers();
+builder.Services.AddControllers(options => options.Filters.Add<WaiterScopeFilter>());
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
 {
@@ -72,6 +73,7 @@ builder.Services.AddHttpClient("UberDirectApi", client =>
     client.BaseAddress = new Uri("https://api.uber.com/"));
 builder.Services.AddHttpClient("UberDirectAuth");
 builder.Services.AddSingleton<IUberDirectProvider, UberDirectProvider>();
+builder.Services.AddScoped<IWaiterAccountService, WaiterAccountService>();
 
 builder.Services.Configure<PushOptions>(builder.Configuration.GetSection("Push"));
 // Sin redirecciones: los avisos solo salen hacia los servicios permitidos en PushSubscriptionService.

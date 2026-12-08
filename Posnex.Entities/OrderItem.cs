@@ -44,4 +44,12 @@ public sealed class OrderItem
         UnitPrice = unitPrice;
         LineTotal = quantity * unitPrice;
     }
+
+    public void ChangeQuantity(int quantity)
+    {
+        if (quantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(quantity));
+        Quantity = quantity;
+        LineTotal = quantity * UnitPrice;
+    }
 }

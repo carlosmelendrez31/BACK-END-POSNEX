@@ -1,6 +1,13 @@
 namespace Posnex.Entities;
 
 /// <summary>Cómo y en qué punto va el pago de un pedido en línea.</summary>
+/// <summary>Cómo recibe el cliente su pedido en línea.</summary>
+public static class Fulfillment
+{
+    public const string Delivery = "delivery";
+    public const string Pickup = "pickup";
+}
+
 public static class OnlinePayment
 {
     public const string Cash = "cash";

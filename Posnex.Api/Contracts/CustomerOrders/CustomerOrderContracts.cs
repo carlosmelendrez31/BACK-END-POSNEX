@@ -14,21 +14,23 @@ public sealed record GuestOrderItemRequest(Guid ProductId, int Quantity);
 
 public sealed record CreateGuestOrderRequest(
     Guid ClientRequestId, string? CustomerName, string? CustomerPhone, GuestAddressRequest? Address,
-    string? Note, IReadOnlyList<GuestOrderItemRequest>? Items, string? PaymentMethod = null)
+    string? Note, IReadOnlyList<GuestOrderItemRequest>? Items, string? PaymentMethod = null, string? Fulfillment = null)
 {
     public CreateGuestOrderCommand ToCommand() => new(
         ClientRequestId, CustomerName ?? string.Empty, CustomerPhone ?? string.Empty,
-        new DeliveryAddress(Address?.Street ?? string.Empty, Address?.Neighborhood, Address?.City ?? string.Empty,
-            Address?.State ?? string.Empty, Address?.ZipCode ?? string.Empty, "MX",
-            Address?.Latitude, Address?.Longitude, Address?.References),
+        Address is null ? null : new DeliveryAddress(Address.Street ?? string.Empty, Address.Neighborhood, Address.City ?? string.Empty,
+            Address.State ?? string.Empty, Address.ZipCode ?? string.Empty, "MX",
+            Address.Latitude, Address.Longitude, Address.References),
         Note, (Items ?? []).Select(item => new GuestOrderItemCommand(item.ProductId, item.Quantity)).ToArray(),
         // Las versiones anteriores de la web no mandan forma de pago: pagan en efectivo.
-        string.IsNullOrWhiteSpace(PaymentMethod) ? OnlinePayment.Cash : PaymentMethod.Trim());
+        string.IsNullOrWhiteSpace(PaymentMethod) ? OnlinePayment.Cash : PaymentMethod.Trim(),
+        string.IsNullOrWhiteSpace(Fulfillment) ? Entities.Fulfillment.Delivery : Fulfillment.Trim());
 }
 
 public sealed record PublicMenuResponse(
     string BusinessName, string BusinessType, string PrimaryColor, string SecondaryColor, string? LogoUrl,
-    IReadOnlyList<PublicMenuProduct> Products, IReadOnlyList<string> PaymentMethods)
+    IReadOnlyList<PublicMenuProduct> Products, IReadOnlyList<string> PaymentMethods,
+    IReadOnlyList<string> FulfillmentMethods, string? PickupAddress)
 {
     /// <summary>La CLABE no se muestra en el menú: solo la ve quien ya hizo su pedido.</summary>
     public static PublicMenuResponse From(PublicMenu menu) => new(
@@ -36,7 +38,11 @@ public sealed record PublicMenuResponse(
         menu.Business.LogoUrl, menu.Products,
         menu.Business is { AcceptsTransfers: true, TransferAccount: not null }
             ? [OnlinePayment.Cash, OnlinePayment.Transfer]
-            : [OnlinePayment.Cash]);
+            : [OnlinePayment.Cash],
+        menu.Business is { AcceptsPickup: true, PickupAddress: not null }
+            ? [Fulfillment.Delivery, Fulfillment.Pickup]
+            : [Fulfillment.Delivery],
+        menu.Business.AcceptsPickup ? menu.Business.PickupAddress : null);
 }
 
 public sealed record TransferAccountResponse(string Clabe, string Bank, string Holder)
@@ -56,15 +62,17 @@ public sealed record OrderPaymentResponse(
         order.PaymentRejectionReason, order.PaymentReviewedAt);
 }
 
-public sealed record PaymentSettingsResponse(bool AcceptsTransfers, TransferAccountResponse? TransferAccount)
+public sealed record PaymentSettingsResponse(
+    bool AcceptsTransfers, TransferAccountResponse? TransferAccount, bool AcceptsPickup, string? PickupAddress)
 {
-    public static PaymentSettingsResponse From(Business business) =>
-        new(business.AcceptsTransfers, TransferAccountResponse.From(business.TransferAccount));
+    public static PaymentSettingsResponse From(Business business) => new(business.AcceptsTransfers,
+        TransferAccountResponse.From(business.TransferAccount), business.AcceptsPickup, business.PickupAddress);
 }
 
-public sealed record UpdatePaymentSettingsRequest(bool AcceptsTransfers, string? Clabe, string? Bank, string? Holder)
+public sealed record UpdatePaymentSettingsRequest(
+    bool AcceptsTransfers, string? Clabe, string? Bank, string? Holder, bool? AcceptsPickup = null, string? PickupAddress = null)
 {
-    public UpdatePaymentSettingsCommand ToCommand() => new(AcceptsTransfers, Clabe, Bank, Holder);
+    public UpdatePaymentSettingsCommand ToCommand() => new(AcceptsTransfers, Clabe, Bank, Holder, AcceptsPickup, PickupAddress);
 }
 
 public sealed record RejectPaymentRequest(string? Reason);
@@ -91,12 +99,14 @@ public sealed record CustomerAddressResponse(
 public sealed record GuestOrderResponse(
     Guid TrackingToken, string Folio, string BusinessName, string Status, decimal Total,
     CustomerAddressResponse? Address, SimulatedDelivery? SimulatedDelivery,
-    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, OrderPaymentResponse Payment)
+    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, OrderPaymentResponse Payment,
+    string Fulfillment, string? PickupAddress)
 {
     public static GuestOrderResponse From(GuestOrder value) => new(
         value.Order.GuestToken!.Value, value.Order.Folio, value.BusinessName, value.Order.Status, value.Order.Total,
         CustomerAddressResponse.From(value.Order.DropoffAddress), value.Delivery,
-        CustomerOrderItemResponse.From(value.Order), value.Order.CreatedAt, OrderPaymentResponse.From(value.Order));
+        CustomerOrderItemResponse.From(value.Order), value.Order.CreatedAt, OrderPaymentResponse.From(value.Order),
+        value.Order.Fulfillment, value.Order.PickupAddress);
 }
 
 /// <summary>Lo que ve el negocio.</summary>
@@ -104,13 +114,14 @@ public sealed record CustomerOrderResponse(
     Guid Id, string Folio, string Status, decimal Total, string? CustomerName, string? CustomerPhone,
     CustomerAddressResponse? Address, string? Note, SimulatedDelivery? SimulatedDelivery,
     IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, DateTimeOffset? AcceptedAt,
-    OrderPaymentResponse Payment)
+    OrderPaymentResponse Payment, string Fulfillment)
 {
     public static CustomerOrderResponse From(Order order) => new(
         order.Id, order.Folio, order.Status, order.Total, order.CustomerName, order.CustomerPhone,
         CustomerAddressResponse.From(order.DropoffAddress), order.KitchenNote,
         SimulatedDelivery.For(order, DateTimeOffset.UtcNow),
-        CustomerOrderItemResponse.From(order), order.CreatedAt, order.AcceptedAt, OrderPaymentResponse.From(order));
+        CustomerOrderItemResponse.From(order), order.CreatedAt, order.AcceptedAt, OrderPaymentResponse.From(order),
+        order.Fulfillment);
 }
 
 public sealed record RegisterDeviceRequest(string? Token);

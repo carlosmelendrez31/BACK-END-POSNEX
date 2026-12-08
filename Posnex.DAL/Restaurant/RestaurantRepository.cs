@@ -2,6 +2,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Posnex.BLL.Businesses;
+using Posnex.BLL.Catalog;
 using Posnex.BLL.Restaurant;
 using Posnex.DAL.Persistence;
 using Posnex.Entities;
@@ -14,13 +15,58 @@ public sealed class RestaurantRepository(
     private const string ClientRequestUniqueIndex =
         "IX_orders_business_id_client_request_id";
 
+    public Task EnsureManagerAccessAsync(
+        Guid businessId,
+        Guid userId,
+        CancellationToken cancellationToken) =>
+        ValidateRestaurantAccessAsync(businessId, userId, cancellationToken);
+
+    public Task<RestaurantWaiter?> FindWaiterAsync(
+        Guid businessId,
+        Guid waiterId,
+        CancellationToken cancellationToken) =>
+        dbContext.RestaurantWaiters.AsNoTracking()
+            .FirstOrDefaultAsync(waiter => waiter.Id == waiterId && waiter.BusinessId == businessId, cancellationToken);
+
+    public Task<WaiterSession?> GetWaiterSessionAsync(
+        Guid userId,
+        CancellationToken cancellationToken) =>
+        (from waiter in dbContext.RestaurantWaiters.AsNoTracking()
+         join business in dbContext.Businesses.AsNoTracking() on waiter.BusinessId equals business.Id
+         where waiter.UserId == userId && waiter.IsActive && business.Type == BusinessType.Restaurant
+         select new WaiterSession(waiter.Id, business.Id, waiter.Name, business.Name, waiter.Username))
+        .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<IReadOnlyList<RestaurantOrderResponse>> GetWaiterOrdersAsync(
+        Guid businessId,
+        Guid waiterId,
+        DateTimeOffset since,
+        CancellationToken cancellationToken)
+    {
+        var orders = await dbContext.Orders
+            .AsNoTracking()
+            .Include(order => order.Items)
+            .Include(order => order.Payments)
+            .Where(order =>
+                order.BusinessId == businessId &&
+                order.Kind == "restaurant" &&
+                order.WaiterId == waiterId &&
+                (order.CreatedAt >= since ||
+                 (order.Status != "completed" && order.Status != "cancelled")))
+            .OrderByDescending(order => order.CreatedAt)
+            .Take(200)
+            .ToListAsync(cancellationToken);
+
+        return orders.Select(ToOrderResponse).ToList();
+    }
+
     public async Task<IReadOnlyList<RestaurantMenuItemResponse>> GetMenuAsync(
         Guid businessId,
         Guid userId,
         CancellationToken cancellationToken)
     {
         await ValidateRestaurantAccessAsync(
-            businessId, userId, cancellationToken);
+            businessId, userId, cancellationToken, allowWaiter: true);
 
         return await (
             from product in dbContext.Products.AsNoTracking()
@@ -68,6 +114,7 @@ public sealed class RestaurantRepository(
         Guid businessId,
         Guid userId,
         CreateWaiterCommand command,
+        Guid? accountUserId,
         CancellationToken cancellationToken)
     {
         await ValidateRestaurantAccessAsync(
@@ -80,6 +127,8 @@ public sealed class RestaurantRepository(
             command.Name,
             command.Phone,
             now);
+        if (accountUserId is { } account)
+            waiter.LinkAccount(account, command.Username!, now);
 
         await dbContext.RestaurantWaiters.AddAsync(
             waiter, cancellationToken);
@@ -94,6 +143,7 @@ public sealed class RestaurantRepository(
         Guid userId,
         Guid waiterId,
         UpdateWaiterCommand command,
+        Guid? newAccountUserId,
         CancellationToken cancellationToken)
     {
         await ValidateRestaurantAccessAsync(
@@ -113,6 +163,10 @@ public sealed class RestaurantRepository(
 
         waiter.Update(command.Name, command.Phone, now);
         waiter.SetActive(command.IsActive, now);
+        if (newAccountUserId is { } account)
+            waiter.LinkAccount(account, command.Username!, now);
+        else if (waiter.UserId is not null && command.Username is { } username && username != waiter.Username)
+            waiter.Rename(username, now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
 
@@ -179,7 +233,7 @@ public sealed class RestaurantRepository(
                     cancellationToken);
 
             await ValidateRestaurantAccessAsync(
-                businessId, userId, cancellationToken);
+                businessId, userId, cancellationToken, allowWaiter: true);
 
             var existing = await GetOrderByClientRequestAsync(
                 businessId,
@@ -206,7 +260,7 @@ public sealed class RestaurantRepository(
 
             if (waiter is null)
                 throw new BusinessValidationException(
-                    "El mesero seleccionado no existe o estÃƒÂ¡ inactivo.");
+                    "El mesero seleccionado no existe o está inactivo.");
 
             var now = DateTimeOffset.UtcNow;
             decimal subtotal = 0m;
@@ -231,11 +285,11 @@ public sealed class RestaurantRepository(
 
                 if (product is null)
                     throw new BusinessValidationException(
-                        "Uno de los productos no existe, estÃƒÂ¡ inactivo o no pertenece a este negocio.");
+                        "Uno de los productos no existe, está inactivo o no pertenece a este negocio.");
 
                 if (product.Price < 0)
                     throw new BusinessValidationException(
-                        $"El precio de {product.Name} no es vÃƒÂ¡lido.");
+                        $"El precio de {product.Name} no es válido.");
 
                 if (product.TrackStock &&
                     product.Stock < item.Quantity)
@@ -340,6 +394,7 @@ public sealed class RestaurantRepository(
         Guid userId,
         Guid orderId,
         string status,
+        Guid? waiterId,
         CancellationToken cancellationToken)
     {
         await using var transaction =
@@ -347,7 +402,7 @@ public sealed class RestaurantRepository(
                 cancellationToken);
 
         await ValidateRestaurantAccessAsync(
-            businessId, userId, cancellationToken);
+            businessId, userId, cancellationToken, allowWaiter: waiterId is not null);
 
         await dbContext.Database.SqlQuery<int>($"""
             SELECT 1 AS "Value" FROM orders
@@ -368,7 +423,16 @@ public sealed class RestaurantRepository(
             throw new BusinessValidationException(
                 "La comanda no existe.");
 
-        var allowed = (order.Status, status) switch
+        if (waiterId is not null && order.WaiterId != waiterId)
+            throw new BusinessValidationException(
+                "Esta comanda la tomó otro mesero.");
+
+        // El mesero entrega lo que ya salió o cancela lo que todavía no se sirve.
+        var allowed = waiterId is not null
+            ? (order.Status, status) is
+                ("pending" or "preparing" or "ready", "delivered") or
+                ("pending" or "preparing", "cancelled")
+            : (order.Status, status) switch
         {
             ("pending", "preparing") => true,
             ("pending", "cancelled") => true,
@@ -404,7 +468,7 @@ public sealed class RestaurantRepository(
 
                 if (product is null)
                     throw new BusinessValidationException(
-                        $"No se encontrÃƒÂ³ el producto {item.ProductName} para devolver sus existencias.");
+                        $"No se encontró el producto {item.ProductName} para devolver sus existencias.");
 
                 if (!product.TrackStock)
                     continue;
@@ -431,12 +495,149 @@ public sealed class RestaurantRepository(
                     item.Quantity,
                     stockBefore,
                     stockAfter,
-                    $"CancelaciÃƒÂ³n de comanda {order.Folio}",
+                    $"Cancelación de comanda {order.Folio}",
                     now));
             }
         }
 
         order.ChangeStatus(status, now);
+
+        await dbContext.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return ToOrderResponse(order);
+    }
+
+    public async Task<RestaurantOrderResponse> UpdateOrderAsync(
+        Guid businessId,
+        Guid userId,
+        Guid orderId,
+        UpdateRestaurantOrderCommand command,
+        Guid? waiterId,
+        CancellationToken cancellationToken)
+    {
+        await using var transaction =
+            await dbContext.Database.BeginTransactionAsync(
+                cancellationToken);
+
+        await ValidateRestaurantAccessAsync(
+            businessId, userId, cancellationToken, allowWaiter: waiterId is not null);
+
+        await dbContext.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM orders
+            WHERE id = {orderId} AND business_id = {businessId} AND kind = 'restaurant'
+            FOR UPDATE
+            """).ToListAsync(cancellationToken);
+
+        var order = await dbContext.Orders
+            .Include(item => item.Items)
+            .Include(item => item.Payments)
+            .FirstOrDefaultAsync(
+                item => item.Id == orderId &&
+                        item.BusinessId == businessId &&
+                        item.Kind == "restaurant",
+                cancellationToken)
+            ?? throw new PosnexResourceNotFoundException("La comanda no existe.");
+
+        if (waiterId is not null && order.WaiterId != waiterId)
+            throw new BusinessValidationException("Esta comanda la tomó otro mesero.");
+
+        if (order.Status is not ("pending" or "preparing" or "ready"))
+            throw new BusinessValidationException(
+                "Esta comanda ya se entregó o se canceló; ya no se puede cambiar.");
+
+        var now = DateTimeOffset.UtcNow;
+        var desired = command.Items.ToDictionary(item => item.ProductId, item => item.Quantity);
+        var addsFood = false;
+
+        foreach (var productId in desired.Keys.Union(order.Items.Select(item => item.ProductId)).Order())
+        {
+            var line = order.Items.FirstOrDefault(item => item.ProductId == productId);
+            var before = line?.Quantity ?? 0;
+            var after = desired.GetValueOrDefault(productId);
+            var delta = after - before;
+            if (delta == 0) continue;
+
+            if (delta < 0 && order.Status != "pending")
+                throw new BusinessValidationException(
+                    $"{line!.ProductName} ya está en cocina; solo puedes agregar, no quitar.");
+
+            var product = await dbContext.Products
+                .FromSqlInterpolated(
+                    $"""
+                    SELECT *
+                    FROM products
+                    WHERE id = {productId}
+                      AND business_id = {businessId}
+                      AND is_deleted = FALSE
+                    FOR UPDATE
+                    """)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (product is null || (delta > 0 && !product.IsActive))
+                throw new BusinessValidationException(
+                    "Uno de los productos no existe, está inactivo o no pertenece a este negocio.");
+
+            if (delta > 0 && product.TrackStock && product.Stock < delta)
+                throw new BusinessValidationException(
+                    $"Existencias insuficientes para {product.Name}. Disponibles: {product.Stock}.");
+
+            if (product.TrackStock)
+            {
+                var stockBefore = product.ApplyStockDelta(-delta, now);
+                dbContext.StockMovements.Add(new StockMovement(
+                    Guid.NewGuid(),
+                    businessId,
+                    product.Id,
+                    userId,
+                    delta > 0 ? StockMovementType.Exit : StockMovementType.Entry,
+                    -delta,
+                    stockBefore,
+                    product.Stock,
+                    $"Cambio en comanda {order.Folio}",
+                    now));
+            }
+
+            if (line is null)
+            {
+                var item = new OrderItem(order.Id, product.Id, product.Name, after, product.Price);
+                order.Items.Add(item);
+                dbContext.Add(item);
+            }
+            else if (after == 0)
+            {
+                order.Items.Remove(line);
+                dbContext.Remove(line);
+            }
+            else
+            {
+                line.ChangeQuantity(after);
+            }
+
+            addsFood |= delta > 0;
+        }
+
+        if (order.Items.Count == 0)
+            throw new BusinessValidationException("Agrega al menos un producto a la comanda.");
+
+        order.UpdateRestaurantDetails(
+            command.TableName,
+            order.WaiterId ?? throw new BusinessValidationException("La comanda no tiene mesero."),
+            order.WaiterName ?? string.Empty,
+            command.KitchenNote,
+            now);
+        try
+        {
+            order.RecalculateRestaurantTotals(now);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new BusinessValidationException(exception.Message);
+        }
+
+        // Si ya estaba lista y le agregan platillos, vuelve a cocina.
+        if (addsFood && order.Status == "ready")
+            order.ChangeStatus("preparing", now);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -514,10 +715,12 @@ public sealed class RestaurantRepository(
         return ToOrderResponse(order);
     }
 
+    /// <param name="allowWaiter">Un mesero activo del negocio también entra (menú y comandas).</param>
     private async Task ValidateRestaurantAccessAsync(
         Guid businessId,
         Guid userId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowWaiter = false)
     {
         var hasMembership = await dbContext.BusinessMemberships
             .AnyAsync(
@@ -525,7 +728,14 @@ public sealed class RestaurantRepository(
                     membership.BusinessId == businessId &&
                     membership.UserId == userId &&
                     membership.IsActive,
-                cancellationToken);
+                cancellationToken)
+            || (allowWaiter && await dbContext.RestaurantWaiters
+                .AnyAsync(
+                    waiter =>
+                        waiter.BusinessId == businessId &&
+                        waiter.UserId == userId &&
+                        waiter.IsActive,
+                    cancellationToken));
 
         if (!hasMembership)
             throw new BusinessValidationException(
@@ -540,7 +750,7 @@ public sealed class RestaurantRepository(
 
         if (!isRestaurant)
             throw new BusinessValidationException(
-                "Este negocio no estÃƒÂ¡ habilitado para operaciones de restaurante.");
+                "Este negocio no está habilitado para operaciones de restaurante.");
     }
 
     private Task<Order?> GetOrderByClientRequestAsync(
@@ -568,7 +778,8 @@ public sealed class RestaurantRepository(
             waiter.Phone,
             waiter.IsActive,
             waiter.CreatedAt,
-            waiter.UpdatedAt);
+            waiter.UpdatedAt,
+            waiter.Username);
     }
 
     private static RestaurantOrderResponse ToOrderResponse(

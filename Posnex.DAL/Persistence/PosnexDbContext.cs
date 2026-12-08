@@ -55,6 +55,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.OrderLinkCode).HasColumnName("order_link_code").HasMaxLength(32);
             entity.HasIndex(x => x.OrderLinkCode).IsUnique();
             entity.Property(x => x.AcceptsTransfers).HasColumnName("accepts_transfers").HasDefaultValue(false);
+            entity.Property(x => x.AcceptsPickup).HasColumnName("accepts_pickup").HasDefaultValue(false);
+            entity.Property(x => x.PickupAddress).HasColumnName("pickup_address").HasMaxLength(250);
             entity.Property(x => x.TransferAccount).HasColumnName("transfer_account").HasColumnType("jsonb")
                 .HasConversion(
                     value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
@@ -97,6 +99,8 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.Name).HasColumnName("name").HasMaxLength(120).IsRequired();
             entity.Property(x => x.Phone).HasColumnName("phone").HasMaxLength(32);
             entity.Property(x => x.IsActive).HasColumnName("is_active");
+            entity.Property(x => x.UserId).HasColumnName("user_id");
+            entity.Property(x => x.Username).HasColumnName("username").HasMaxLength(30);
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
             entity.Property(x => x.UpdatedAt).HasColumnName("updated_at");
 
@@ -104,6 +108,13 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
                 .WithMany()
                 .HasForeignKey(x => x.BusinessId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            // Una cuenta es de un solo mesero.
+            entity.HasOne<IdentityUser<Guid>>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.SetNull);
+            entity.HasIndex(x => x.UserId).IsUnique();
 
             entity.HasIndex(x => new { x.BusinessId, x.Name });
             entity.HasIndex(x => new { x.BusinessId, x.IsActive });
@@ -180,6 +191,9 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.AcceptedAt).HasColumnName("accepted_at");
             entity.HasIndex(x => x.GuestToken).IsUnique();
 
+            entity.Property(x => x.Fulfillment).HasColumnName("fulfillment").HasMaxLength(16).IsRequired()
+                .HasDefaultValue(Fulfillment.Delivery);
+            entity.Property(x => x.PickupAddress).HasColumnName("pickup_address").HasMaxLength(250);
             entity.Property(x => x.PaymentMethod).HasColumnName("payment_method").HasMaxLength(16).IsRequired()
                 .HasDefaultValue(OnlinePayment.Cash);
             entity.Property(x => x.PaymentStatus).HasColumnName("payment_status").HasMaxLength(16).IsRequired()

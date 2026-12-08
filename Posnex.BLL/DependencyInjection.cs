@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<IUberDirectService, UberDirectService>();
         services.AddScoped<ISaleService, SaleService>();
         services.AddScoped<IRestaurantService, RestaurantService>();
+        services.AddScoped<IWaiterService, WaiterService>();
         services.AddScoped<IPurchaseService, PurchaseService>();
         services.AddScoped<ICustomerOrderService, CustomerOrderService>();
         services.AddScoped<IPushSubscriptionService, PushSubscriptionService>();
