@@ -14,24 +14,60 @@ public sealed record GuestOrderItemRequest(Guid ProductId, int Quantity);
 
 public sealed record CreateGuestOrderRequest(
     Guid ClientRequestId, string? CustomerName, string? CustomerPhone, GuestAddressRequest? Address,
-    string? Note, IReadOnlyList<GuestOrderItemRequest>? Items)
+    string? Note, IReadOnlyList<GuestOrderItemRequest>? Items, string? PaymentMethod = null)
 {
     public CreateGuestOrderCommand ToCommand() => new(
         ClientRequestId, CustomerName ?? string.Empty, CustomerPhone ?? string.Empty,
         new DeliveryAddress(Address?.Street ?? string.Empty, Address?.Neighborhood, Address?.City ?? string.Empty,
             Address?.State ?? string.Empty, Address?.ZipCode ?? string.Empty, "MX",
             Address?.Latitude, Address?.Longitude, Address?.References),
-        Note, (Items ?? []).Select(item => new GuestOrderItemCommand(item.ProductId, item.Quantity)).ToArray());
+        Note, (Items ?? []).Select(item => new GuestOrderItemCommand(item.ProductId, item.Quantity)).ToArray(),
+        // Las versiones anteriores de la web no mandan forma de pago: pagan en efectivo.
+        string.IsNullOrWhiteSpace(PaymentMethod) ? OnlinePayment.Cash : PaymentMethod.Trim());
 }
 
 public sealed record PublicMenuResponse(
     string BusinessName, string BusinessType, string PrimaryColor, string SecondaryColor, string? LogoUrl,
-    IReadOnlyList<PublicMenuProduct> Products)
+    IReadOnlyList<PublicMenuProduct> Products, IReadOnlyList<string> PaymentMethods)
 {
+    /// <summary>La CLABE no se muestra en el menú: solo la ve quien ya hizo su pedido.</summary>
     public static PublicMenuResponse From(PublicMenu menu) => new(
         menu.Business.Name, menu.Business.Type.ToString(), menu.Business.PrimaryColor, menu.Business.SecondaryColor,
-        menu.Business.LogoUrl, menu.Products);
+        menu.Business.LogoUrl, menu.Products,
+        menu.Business is { AcceptsTransfers: true, TransferAccount: not null }
+            ? [OnlinePayment.Cash, OnlinePayment.Transfer]
+            : [OnlinePayment.Cash]);
 }
+
+public sealed record TransferAccountResponse(string Clabe, string Bank, string Holder)
+{
+    public static TransferAccountResponse? From(TransferAccount? account) =>
+        account is null ? null : new(account.Clabe, account.Bank, account.Holder);
+}
+
+/// <param name="Status"><c>on_delivery</c>, <c>awaiting_proof</c>, <c>in_review</c>, <c>confirmed</c> o <c>rejected</c>.</param>
+/// <param name="Reference">Texto para el concepto de la transferencia.</param>
+public sealed record OrderPaymentResponse(
+    string Method, string Status, string Reference, TransferAccountResponse? TransferTo,
+    string? RejectionReason, DateTimeOffset? ReviewedAt)
+{
+    public static OrderPaymentResponse From(Order order) => new(
+        order.PaymentMethod, order.PaymentStatus, order.PaymentReference, TransferAccountResponse.From(order.TransferAccount),
+        order.PaymentRejectionReason, order.PaymentReviewedAt);
+}
+
+public sealed record PaymentSettingsResponse(bool AcceptsTransfers, TransferAccountResponse? TransferAccount)
+{
+    public static PaymentSettingsResponse From(Business business) =>
+        new(business.AcceptsTransfers, TransferAccountResponse.From(business.TransferAccount));
+}
+
+public sealed record UpdatePaymentSettingsRequest(bool AcceptsTransfers, string? Clabe, string? Bank, string? Holder)
+{
+    public UpdatePaymentSettingsCommand ToCommand() => new(AcceptsTransfers, Clabe, Bank, Holder);
+}
+
+public sealed record RejectPaymentRequest(string? Reason);
 
 public sealed record CustomerOrderItemResponse(
     Guid ProductId, string ProductName, int Quantity, decimal UnitPrice, decimal LineTotal)
@@ -55,25 +91,26 @@ public sealed record CustomerAddressResponse(
 public sealed record GuestOrderResponse(
     Guid TrackingToken, string Folio, string BusinessName, string Status, decimal Total,
     CustomerAddressResponse? Address, SimulatedDelivery? SimulatedDelivery,
-    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt)
+    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, OrderPaymentResponse Payment)
 {
     public static GuestOrderResponse From(GuestOrder value) => new(
         value.Order.GuestToken!.Value, value.Order.Folio, value.BusinessName, value.Order.Status, value.Order.Total,
         CustomerAddressResponse.From(value.Order.DropoffAddress), value.Delivery,
-        CustomerOrderItemResponse.From(value.Order), value.Order.CreatedAt);
+        CustomerOrderItemResponse.From(value.Order), value.Order.CreatedAt, OrderPaymentResponse.From(value.Order));
 }
 
 /// <summary>Lo que ve el negocio.</summary>
 public sealed record CustomerOrderResponse(
     Guid Id, string Folio, string Status, decimal Total, string? CustomerName, string? CustomerPhone,
     CustomerAddressResponse? Address, string? Note, SimulatedDelivery? SimulatedDelivery,
-    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, DateTimeOffset? AcceptedAt)
+    IReadOnlyList<CustomerOrderItemResponse> Items, DateTimeOffset CreatedAt, DateTimeOffset? AcceptedAt,
+    OrderPaymentResponse Payment)
 {
     public static CustomerOrderResponse From(Order order) => new(
         order.Id, order.Folio, order.Status, order.Total, order.CustomerName, order.CustomerPhone,
         CustomerAddressResponse.From(order.DropoffAddress), order.KitchenNote,
         SimulatedDelivery.For(order, DateTimeOffset.UtcNow),
-        CustomerOrderItemResponse.From(order), order.CreatedAt, order.AcceptedAt);
+        CustomerOrderItemResponse.From(order), order.CreatedAt, order.AcceptedAt, OrderPaymentResponse.From(order));
 }
 
 public sealed record RegisterDeviceRequest(string? Token);

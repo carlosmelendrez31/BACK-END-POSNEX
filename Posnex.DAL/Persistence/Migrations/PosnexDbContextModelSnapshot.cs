@@ -232,6 +232,12 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasDefaultValue("#8D7350")
                         .HasColumnName("accent_color");
 
+                    b.Property<bool>("AcceptsTransfers")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("accepts_transfers");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -275,6 +281,10 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("character varying(8)")
                         .HasDefaultValue("light")
                         .HasColumnName("theme");
+
+                    b.Property<string>("TransferAccount")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("transfer_account");
 
                     b.Property<string>("Type")
                         .IsRequired()
@@ -451,6 +461,31 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("origin");
 
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("cash")
+                        .HasColumnName("payment_method");
+
+                    b.Property<string>("PaymentRejectionReason")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)")
+                        .HasColumnName("payment_rejection_reason");
+
+                    b.Property<DateTimeOffset?>("PaymentReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("payment_reviewed_at");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasDefaultValue("on_delivery")
+                        .HasColumnName("payment_status");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -475,6 +510,10 @@ namespace Posnex.DAL.Persistence.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)")
                         .HasColumnName("total");
+
+                    b.Property<string>("TransferAccount")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("transfer_account");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -596,6 +635,36 @@ namespace Posnex.DAL.Persistence.Migrations
                     b.HasIndex("OrderId");
 
                     b.ToTable("order_payments", (string)null);
+                });
+
+            modelBuilder.Entity("Posnex.Entities.PaymentReceipt", b =>
+                {
+                    b.Property<Guid>("OrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("order_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("content_type");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer")
+                        .HasColumnName("size");
+
+                    b.Property<DateTimeOffset>("UploadedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uploaded_at");
+
+                    b.HasKey("OrderId");
+
+                    b.ToTable("payment_receipts", (string)null);
                 });
 
             modelBuilder.Entity("Posnex.Entities.Product", b =>
@@ -1108,6 +1177,15 @@ namespace Posnex.DAL.Persistence.Migrations
                     b.HasOne("Posnex.Entities.Order", null)
                         .WithMany("Payments")
                         .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Posnex.Entities.PaymentReceipt", b =>
+                {
+                    b.HasOne("Posnex.Entities.Order", null)
+                        .WithOne()
+                        .HasForeignKey("Posnex.Entities.PaymentReceipt", "OrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

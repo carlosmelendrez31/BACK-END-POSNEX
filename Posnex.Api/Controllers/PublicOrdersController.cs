@@ -36,6 +36,23 @@ public sealed class PublicOrdersController(
     public async Task<ActionResult<GuestOrderResponse>> Track(Guid token, CancellationToken cancellationToken) =>
         Ok(GuestOrderResponse.From(await orders.TrackAsync(token, cancellationToken)));
 
+    /// <summary>El cliente sube la foto o el PDF de su transferencia. Si ya había uno, lo reemplaza.</summary>
+    [HttpPost("orders/{token:guid}/payment-receipt")]
+    [EnableRateLimiting("guest-receipt")]
+    [RequestSizeLimit(PaymentReceipt.MaximumBytes + 64 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = PaymentReceipt.MaximumBytes + 64 * 1024)]
+    public async Task<ActionResult<GuestOrderResponse>> UploadReceipt(
+        Guid token, IFormFile? file, CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+            return ValidationProblem(detail: "Elige la foto o el PDF de tu comprobante.");
+        if (file.Length > PaymentReceipt.MaximumBytes)
+            return ValidationProblem(detail: "El comprobante pesa más de 5 MB. Sube una captura de pantalla.");
+        using var buffer = new MemoryStream((int)file.Length);
+        await file.CopyToAsync(buffer, cancellationToken);
+        return Ok(GuestOrderResponse.From(await orders.UploadReceiptAsync(token, buffer.ToArray(), cancellationToken)));
+    }
+
     [HttpPost("orders/{token:guid}/push")]
     public async Task<IActionResult> Subscribe(
         Guid token, RegisterWebPushRequest request, CancellationToken cancellationToken)

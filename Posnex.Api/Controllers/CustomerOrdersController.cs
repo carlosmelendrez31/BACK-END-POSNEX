@@ -80,6 +80,50 @@ public sealed class CustomerOrdersController(
             ? ToResult(await service.CompleteAsync(businessId, orderId, userId, cancellationToken))
             : Unauthorized();
 
+    [HttpGet("payment-settings")]
+    public async Task<ActionResult<PaymentSettingsResponse>> GetPaymentSettings(
+        Guid businessId, CancellationToken cancellationToken) =>
+        GetUserId() is { } userId
+            ? Ok(PaymentSettingsResponse.From(await service.GetPaymentSettingsAsync(businessId, userId, cancellationToken)))
+            : Unauthorized();
+
+    /// <summary>Prende o apaga las transferencias y guarda la cuenta que verá el cliente después de pedir.</summary>
+    [HttpPut("payment-settings")]
+    public async Task<ActionResult<PaymentSettingsResponse>> UpdatePaymentSettings(
+        Guid businessId, UpdatePaymentSettingsRequest request, CancellationToken cancellationToken) =>
+        GetUserId() is { } userId
+            ? Ok(PaymentSettingsResponse.From(
+                await service.UpdatePaymentSettingsAsync(businessId, userId, request.ToCommand(), cancellationToken)))
+            : Unauthorized();
+
+    /// <summary>El último comprobante que subió el cliente.</summary>
+    [HttpGet("customer-orders/{orderId:guid}/payment-receipt")]
+    public async Task<IActionResult> GetReceipt(Guid businessId, Guid orderId, CancellationToken cancellationToken)
+    {
+        if (GetUserId() is not { } userId) return Unauthorized();
+        var receipt = await service.GetReceiptAsync(businessId, orderId, userId, cancellationToken);
+        if (receipt is null) return NotFound();
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        return File(receipt.Content, receipt.ContentType);
+    }
+
+    /// <summary>El negocio vio el dinero en su cuenta: el pago queda registrado.</summary>
+    [HttpPost("customer-orders/{orderId:guid}/payment/confirm")]
+    public async Task<ActionResult<CustomerOrderResponse>> ConfirmPayment(
+        Guid businessId, Guid orderId, CancellationToken cancellationToken) =>
+        GetUserId() is { } userId
+            ? ToResult(await service.ConfirmTransferAsync(businessId, orderId, userId, cancellationToken))
+            : Unauthorized();
+
+    /// <summary>El comprobante no coincide; el cliente ve el motivo y puede subir otro.</summary>
+    [HttpPost("customer-orders/{orderId:guid}/payment/reject")]
+    public async Task<ActionResult<CustomerOrderResponse>> RejectPayment(
+        Guid businessId, Guid orderId, RejectPaymentRequest request, CancellationToken cancellationToken) =>
+        GetUserId() is { } userId
+            ? ToResult(await service.RejectTransferAsync(businessId, orderId, userId, request.Reason, cancellationToken))
+            : Unauthorized();
+
     private ActionResult<CustomerOrderResponse> ToResult(Order? order) =>
         order is null ? NotFound() : Ok(CustomerOrderResponse.From(order));
 

@@ -123,6 +123,7 @@ builder.Services.AddRateLimiter(options =>
     AddPolicyPerAddress("auth", 10);
     AddPolicyPerAddress("guest", 120);
     AddPolicyPerAddress("guest-order", 6);
+    AddPolicyPerAddress("guest-receipt", 10);
 
     void AddPolicyPerAddress(string name, int requestsPerMinute) =>
         options.AddPolicy(name, context => RateLimitPartition.GetFixedWindowLimiter(
