@@ -75,13 +75,13 @@ public class PagoPorTransferenciaTests
     public async Task El_pedido_por_transferencia_copia_la_cuenta_del_negocio()
     {
         negocio.UpdateTransferSettings(true, new TransferAccount(Clabe, "Banamex", "Beto"), Datos.Ahora);
-        repositorio.CreateAsync(negocio.Id, Arg.Any<CreateGuestOrderCommand>(), Arg.Any<TransferAccount?>(), Arg.Any<CancellationToken>())
+        repositorio.CreateAsync(negocio.Id, Arg.Any<CreateGuestOrderCommand>(), Arg.Any<TransferAccount?>(), Arg.Any<string?>(), Arg.Any<CancellationToken>())
             .Returns(PedidoPorTransferencia(taco));
 
         await servicio.CreateAsync(Codigo, Pedido(OnlinePayment.Transfer), CancellationToken.None);
 
         await repositorio.Received(1).CreateAsync(negocio.Id, Arg.Any<CreateGuestOrderCommand>(),
-            negocio.TransferAccount, Arg.Any<CancellationToken>());
+            negocio.TransferAccount, null, Arg.Any<CancellationToken>());
     }
 
     [Test]
