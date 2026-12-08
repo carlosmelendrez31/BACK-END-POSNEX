@@ -35,7 +35,7 @@ public class PedidoDeInvitadoServiceTests
     public async Task Un_pedido_nuevo_se_guarda_limpio_y_avisa_al_negocio()
     {
         var pedido = Pedido();
-        repositorio.CreateAsync(negocio.Id, Arg.Any<CreateGuestOrderCommand>(), Arg.Any<CancellationToken>())
+        repositorio.CreateAsync(negocio.Id, Arg.Any<CreateGuestOrderCommand>(), Arg.Any<TransferAccount?>(), Arg.Any<CancellationToken>())
             .Returns(Datos.PedidoDeInvitado((taco, 2)));
 
         var resultado = await servicio.CreateAsync(Codigo, pedido, CancellationToken.None);
@@ -43,7 +43,7 @@ public class PedidoDeInvitadoServiceTests
         Assert.That(resultado.BusinessName, Is.EqualTo("Tacos Don Beto"));
         await repositorio.Received(1).CreateAsync(negocio.Id, Arg.Is<CreateGuestOrderCommand>(guardado =>
             guardado.CustomerName == "Ana López" && guardado.Address.Street == "Calle Colima 120" && guardado.Address.Country == "MX"),
-            Arg.Any<CancellationToken>());
+            null, Arg.Any<CancellationToken>());
         avisos.Received(1).Publish(Arg.Is<PushNotification>(aviso =>
             aviso.OwnersOfBusinessId == negocio.Id && aviso.Title == "Nuevo pedido en Tacos Don Beto"
             && aviso.Body.StartsWith("2 productos") && !aviso.Data.Values.Contains("Ana López")));
@@ -58,7 +58,7 @@ public class PedidoDeInvitadoServiceTests
 
         await servicio.CreateAsync(Codigo, pedido, CancellationToken.None);
 
-        await repositorio.DidNotReceive().CreateAsync(Arg.Any<Guid>(), Arg.Any<CreateGuestOrderCommand>(), Arg.Any<CancellationToken>());
+        await repositorio.DidNotReceive().CreateAsync(Arg.Any<Guid>(), Arg.Any<CreateGuestOrderCommand>(), Arg.Any<TransferAccount?>(), Arg.Any<CancellationToken>());
         avisos.DidNotReceive().Publish(Arg.Any<PushNotification>());
     }
 
