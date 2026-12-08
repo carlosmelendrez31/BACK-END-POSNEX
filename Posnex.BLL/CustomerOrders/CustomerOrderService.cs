@@ -48,7 +48,11 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
         var business = await GetByCodeAsync(code, cancellationToken);
         var normalized = Normalize(command);
         var existing = await repository.GetByClientRequestIdAsync(business.Id, command.ClientRequestId, cancellationToken);
-        var order = existing ?? await repository.CreateAsync(business.Id, normalized, cancellationToken);
+        var transferTo = normalized.PaymentMethod == OnlinePayment.Transfer
+            ? (business.AcceptsTransfers ? business.TransferAccount : null)
+                ?? throw new CatalogValidationException("Este negocio ya no recibe transferencias. Elige otra forma de pago.")
+            : null;
+        var order = existing ?? await repository.CreateAsync(business.Id, normalized, transferTo, cancellationToken);
         EnsureSameRequest(order, normalized);
 
         if (existing is null)
@@ -107,6 +111,83 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             "Pedido entregado", "marcó tu pedido como entregado.");
     }
 
+    public Task<Business> GetPaymentSettingsAsync(Guid businessId, Guid userId, CancellationToken cancellationToken) =>
+        GetOwnedAsync(businessId, userId, cancellationToken);
+
+    public async Task<Business> UpdatePaymentSettingsAsync(
+        Guid businessId, Guid userId, UpdatePaymentSettingsCommand command, CancellationToken cancellationToken)
+    {
+        var business = await GetOwnedAsync(businessId, userId, cancellationToken);
+        var clabe = new string((command.Clabe ?? string.Empty).Where(character => !char.IsWhiteSpace(character)).ToArray());
+        var bank = Optional(command.Bank, "Banco", 60);
+        var holder = Optional(command.Holder, "Titular", 120);
+        TransferAccount? account = null;
+        if (clabe.Length > 0 || bank is not null || holder is not null)
+        {
+            if (clabe.Length == 0 || bank is null || holder is null)
+                throw new CatalogValidationException("Escribe la CLABE, el banco y el titular de la cuenta.");
+            if (!TransferAccount.IsValidClabe(clabe))
+                throw new CatalogValidationException("La CLABE debe tener 18 dígitos. Revísala: no coincide su dígito de control.");
+            account = new TransferAccount(clabe, bank, holder);
+        }
+        if (command.AcceptsTransfers && account is null)
+            throw new CatalogValidationException("Para aceptar transferencias escribe la CLABE, el banco y el titular.");
+        business.UpdateTransferSettings(command.AcceptsTransfers, account, DateTimeOffset.UtcNow);
+        await repository.SaveChangesAsync(cancellationToken);
+        return business;
+    }
+
+    public async Task<GuestOrder> UploadReceiptAsync(Guid guestToken, byte[] content, CancellationToken cancellationToken)
+    {
+        if (content.Length == 0) throw new CatalogValidationException("Elige la foto o el PDF de tu comprobante.");
+        if (content.Length > PaymentReceipt.MaximumBytes)
+            throw new CatalogValidationException("El comprobante pesa más de 5 MB. Sube una captura de pantalla.");
+        // El tipo se decide por el contenido, no por lo que diga el navegador.
+        var contentType = DetectReceiptType(content)
+            ?? throw new CatalogValidationException("Sube el comprobante como foto (JPG, PNG o WEBP) o como PDF.");
+
+        var (order, businessName) = await repository.SaveReceiptAsync(guestToken, contentType, content, cancellationToken)
+            ?? throw new PosnexResourceNotFoundException("No se encontró el pedido.");
+        notifications.Publish(new PushNotification(order.BusinessId, null, "Comprobante de pago recibido",
+            string.Create(CultureInfo.InvariantCulture, $"Revisa la transferencia de ${order.Total:N2} (ref. {order.PaymentReference})."),
+            "/customer-orders",
+            new Dictionary<string, string> { ["businessId"] = order.BusinessId.ToString(), ["orderId"] = order.Id.ToString() }));
+        return new GuestOrder(order, businessName, SimulatedDelivery.For(order, DateTimeOffset.UtcNow));
+    }
+
+    public async Task<PaymentReceipt?> GetReceiptAsync(
+        Guid businessId, Guid orderId, Guid userId, CancellationToken cancellationToken)
+    {
+        await GetOwnedAsync(businessId, userId, cancellationToken);
+        return await repository.GetReceiptAsync(businessId, orderId, cancellationToken);
+    }
+
+    public async Task<Order?> ConfirmTransferAsync(
+        Guid businessId, Guid orderId, Guid userId, CancellationToken cancellationToken)
+    {
+        var business = await GetOwnedAsync(businessId, userId, cancellationToken);
+        return NotifyGuest(business, await repository.ConfirmTransferAsync(businessId, orderId, cancellationToken),
+            "Pago confirmado", "confirmó tu transferencia.");
+    }
+
+    public async Task<Order?> RejectTransferAsync(
+        Guid businessId, Guid orderId, Guid userId, string? reason, CancellationToken cancellationToken)
+    {
+        var text = Required(reason, "Motivo", 250);
+        var business = await GetOwnedAsync(businessId, userId, cancellationToken);
+        return NotifyGuest(business, await repository.RejectTransferAsync(businessId, orderId, text, cancellationToken),
+            "Revisa tu comprobante", $"no pudo confirmar tu transferencia: {text}");
+    }
+
+    private static string? DetectReceiptType(byte[] content) => content switch
+    {
+        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
+        [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, ..] => "image/png",
+        [0x52, 0x49, 0x46, 0x46, _, _, _, _, 0x57, 0x45, 0x42, 0x50, ..] => "image/webp",
+        [0x25, 0x50, 0x44, 0x46, 0x2D, ..] => "application/pdf",
+        _ => null
+    };
+
     private Order? NotifyGuest(Business business, OrderChange? change, string title, string body)
     {
         if (change is { Changed: true, Order: var order })
@@ -147,6 +228,9 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
             || address.Latitude is < -90 or > 90 || address.Longitude is < -180 or > 180)
             throw new CatalogValidationException("La ubicación del mapa no es válida.");
 
+        if (command.PaymentMethod is not (OnlinePayment.Cash or OnlinePayment.Transfer))
+            throw new CatalogValidationException("Elige cómo vas a pagar: efectivo o transferencia.");
+
         return command with
         {
             CustomerName = Required(command.CustomerName, "Nombre", 120),
@@ -181,7 +265,7 @@ public sealed class CustomerOrderService(ICustomerOrderRepository repository, IN
     private static void EnsureSameRequest(Order order, CreateGuestOrderCommand command)
     {
         var saved = order.Items.Select(item => (item.ProductId, item.Quantity)).ToHashSet();
-        if (order.GuestToken is null || !saved.SetEquals(command.Items.Select(item => (item.ProductId, item.Quantity))))
+        if (order.GuestToken is null || order.PaymentMethod != command.PaymentMethod || !saved.SetEquals(command.Items.Select(item => (item.ProductId, item.Quantity))))
             throw new CatalogValidationException("El identificador del pedido ya se utilizó con otros datos.");
     }
 }

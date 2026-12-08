@@ -43,6 +43,11 @@ public sealed class Business
 
     /// <summary>Código del link público para pedir. Sin código, el negocio no recibe pedidos de invitados.</summary>
     public string? OrderLinkCode { get; private set; }
+
+    /// <summary>Si el cliente puede pagar por transferencia al pedir en línea.</summary>
+    public bool AcceptsTransfers { get; private set; }
+    /// <summary>Se conserva aunque se apaguen las transferencias, para no volver a escribirla.</summary>
+    public TransferAccount? TransferAccount { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
     public bool IsDeleted { get; private set; }
@@ -70,6 +75,17 @@ public sealed class Business
     public void SetOrderLinkCode(string? code, DateTimeOffset now)
     {
         OrderLinkCode = code;
+        UpdatedAt = now;
+    }
+
+    public void UpdateTransferSettings(bool acceptsTransfers, TransferAccount? account, DateTimeOffset now)
+    {
+        if (acceptsTransfers && account is null)
+            throw new ArgumentException("Para aceptar transferencias escribe la CLABE, el banco y el titular.");
+        if (account is not null && !TransferAccount.IsValidClabe(account.Clabe))
+            throw new ArgumentException("La CLABE no es válida.");
+        AcceptsTransfers = acceptsTransfers;
+        TransferAccount = account;
         UpdatedAt = now;
     }
 

@@ -36,6 +36,17 @@ public sealed class Order
     public Guid? GuestToken { get; private set; }
     public DateTimeOffset? AcceptedAt { get; private set; }
 
+    /// <summary>Cómo paga el cliente un pedido en línea: <c>cash</c> o <c>transfer</c>.</summary>
+    public string PaymentMethod { get; private set; } = OnlinePayment.Cash;
+    public string PaymentStatus { get; private set; } = OnlinePayment.OnDelivery;
+    /// <summary>Cuenta que vio el cliente al pedir; no cambia aunque el negocio la cambie después.</summary>
+    public TransferAccount? TransferAccount { get; private set; }
+    public string? PaymentRejectionReason { get; private set; }
+    public DateTimeOffset? PaymentReviewedAt { get; private set; }
+
+    /// <summary>Texto corto para el concepto de la transferencia.</summary>
+    public string PaymentReference => Folio.Length > 6 ? Folio[^6..].ToUpperInvariant() : Folio.ToUpperInvariant();
+
     public string Origin { get; private set; } = "offline";
     public bool HasConflict { get; private set; }
 
@@ -154,8 +165,11 @@ public sealed class Order
     /// <summary>Pedido a domicilio que captura un cliente sin cuenta. Espera a que el negocio lo acepte.</summary>
     public static Order CreateGuest(
         Guid businessId, Guid clientRequestId, string folio, string customerName, string customerPhone,
-        DeliveryAddress address, string? note, DateTimeOffset now) => new()
+        DeliveryAddress address, string? note, DateTimeOffset now, TransferAccount? transferTo = null) => new()
     {
+        PaymentMethod = transferTo is null ? OnlinePayment.Cash : OnlinePayment.Transfer,
+        PaymentStatus = transferTo is null ? OnlinePayment.OnDelivery : OnlinePayment.AwaitingProof,
+        TransferAccount = transferTo,
         Id = Guid.NewGuid(),
         BusinessId = businessId,
         ClientRequestId = clientRequestId,
@@ -188,6 +202,43 @@ public sealed class Order
             throw new InvalidOperationException("Solo se puede aceptar un pedido pendiente.");
         Status = "confirmed";
         AcceptedAt = now;
+        UpdatedAt = now;
+    }
+
+    /// <summary>El cliente subió (o volvió a subir) su comprobante.</summary>
+    public void ReceivePaymentProof(DateTimeOffset now)
+    {
+        if (PaymentMethod != OnlinePayment.Transfer)
+            throw new InvalidOperationException("Este pedido se paga en efectivo.");
+        if (Status is "cancelled" or "completed")
+            throw new InvalidOperationException("El pedido ya terminó.");
+        if (PaymentStatus == OnlinePayment.Confirmed)
+            throw new InvalidOperationException("El negocio ya confirmó tu pago.");
+        PaymentStatus = OnlinePayment.InReview;
+        PaymentRejectionReason = null;
+        UpdatedAt = now;
+    }
+
+    /// <summary>El negocio vio el dinero en su cuenta. Queda registrado como pago del pedido.</summary>
+    public OrderPayment ConfirmTransfer(DateTimeOffset now)
+    {
+        if (PaymentStatus != OnlinePayment.InReview)
+            throw new InvalidOperationException("No hay un comprobante por revisar.");
+        var payment = new OrderPayment(Id, OnlinePayment.Transfer, Total, PaymentReference, now);
+        AddPayment(payment);
+        PaymentStatus = OnlinePayment.Confirmed;
+        PaymentReviewedAt = now;
+        UpdatedAt = now;
+        return payment;
+    }
+
+    public void RejectTransfer(string reason, DateTimeOffset now)
+    {
+        if (PaymentStatus != OnlinePayment.InReview)
+            throw new InvalidOperationException("No hay un comprobante por revisar.");
+        PaymentStatus = OnlinePayment.Rejected;
+        PaymentRejectionReason = reason;
+        PaymentReviewedAt = now;
         UpdatedAt = now;
     }
 

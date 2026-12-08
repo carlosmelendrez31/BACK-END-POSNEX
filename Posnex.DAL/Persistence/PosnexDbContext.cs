@@ -25,6 +25,7 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
     public DbSet<OrderPayment> OrderPayments => Set<OrderPayment>();
+    public DbSet<PaymentReceipt> PaymentReceipts => Set<PaymentReceipt>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -53,6 +54,11 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.HasIndex(x => x.Name);
             entity.Property(x => x.OrderLinkCode).HasColumnName("order_link_code").HasMaxLength(32);
             entity.HasIndex(x => x.OrderLinkCode).IsUnique();
+            entity.Property(x => x.AcceptsTransfers).HasColumnName("accepts_transfers").HasDefaultValue(false);
+            entity.Property(x => x.TransferAccount).HasColumnName("transfer_account").HasColumnType("jsonb")
+                .HasConversion(
+                    value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                    value => JsonSerializer.Deserialize<TransferAccount>(value, (JsonSerializerOptions?)null));
         });
 
         builder.Entity<BusinessMembership>(entity =>
@@ -174,6 +180,17 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.AcceptedAt).HasColumnName("accepted_at");
             entity.HasIndex(x => x.GuestToken).IsUnique();
 
+            entity.Property(x => x.PaymentMethod).HasColumnName("payment_method").HasMaxLength(16).IsRequired()
+                .HasDefaultValue(OnlinePayment.Cash);
+            entity.Property(x => x.PaymentStatus).HasColumnName("payment_status").HasMaxLength(16).IsRequired()
+                .HasDefaultValue(OnlinePayment.OnDelivery);
+            entity.Property(x => x.TransferAccount).HasColumnName("transfer_account").HasColumnType("jsonb")
+                .HasConversion(
+                    value => JsonSerializer.Serialize(value, (JsonSerializerOptions?)null),
+                    value => JsonSerializer.Deserialize<TransferAccount>(value, (JsonSerializerOptions?)null));
+            entity.Property(x => x.PaymentRejectionReason).HasColumnName("payment_rejection_reason").HasMaxLength(250);
+            entity.Property(x => x.PaymentReviewedAt).HasColumnName("payment_reviewed_at");
+
             entity.Property(x => x.Origin)
                 .HasColumnName("origin")
                 .HasMaxLength(16)
@@ -261,6 +278,18 @@ public sealed class PosnexDbContext(DbContextOptions<PosnexDbContext> options)
             entity.Property(x => x.CreatedAt).HasColumnName("created_at");
 
             entity.HasIndex(x => x.OrderId);
+        });
+
+        builder.Entity<PaymentReceipt>(entity =>
+        {
+            entity.ToTable("payment_receipts");
+            entity.HasKey(x => x.OrderId);
+            entity.Property(x => x.OrderId).HasColumnName("order_id");
+            entity.Property(x => x.ContentType).HasColumnName("content_type").HasMaxLength(40).IsRequired();
+            entity.Property(x => x.Content).HasColumnName("content").IsRequired();
+            entity.Property(x => x.Size).HasColumnName("size");
+            entity.Property(x => x.UploadedAt).HasColumnName("uploaded_at");
+            entity.HasOne<Order>().WithOne().HasForeignKey<PaymentReceipt>(x => x.OrderId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<PushSubscription>(entity =>
